@@ -1,6 +1,6 @@
 # Plan-to-Beads Orchestration Kit
 
-Kit revision: 2026-12-08.8
+Kit revision: 2026-12-08.9
 
 Companion of the `bd:plan-to-beads-v2` skill. It holds everything the
 coordinator copies into sub-agent prompts: the shared preamble, templates
@@ -465,7 +465,11 @@ it exactly.
    working directory of its process, and a shell that starts anywhere else
    reads and writes another database without any error. The third line makes
    every `bd` call run the one executable the coordinator checked, whatever
-   else is on your PATH. If your shell starts fresh for each command, begin
+   else is on your PATH. Residual risk: that check trusts PATH order (the
+   first `Get-Command bd` entry wins) with no signature or hash check, so a
+   shadowing `bd` planted earlier on PATH would become the alias for every
+   agent; Wave 0 surfaces other builds on PATH so a surprise is visible.
+   If your shell starts fresh for each command, begin
    every command with all three lines. If the second line errors, end with
    STATUS: FAILED | could not enter the workspace: <the error>. If the third
    line errors, end with STATUS: FAILED | could not select bd: <the error>.

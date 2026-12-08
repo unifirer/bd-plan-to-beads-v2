@@ -88,6 +88,19 @@ const revValues = Object.values(revisions);
 check('the kit revision is the same in SKILL.md, the kit, and SELFTEST.md',
   revValues.every(Boolean) && new Set(revValues).size === 1, JSON.stringify(revisions));
 check('the kit revision has the form YYYY-MM-DD.N', revValues.every((v) => /^\d{4}-\d{2}-\d{2}\.\d+$/.test(v ?? '')));
+{
+  // F1 guard: the SELFTEST introduction must not present a stale revision or
+  // a volatile pass count as current. Scope is the introduction only (before
+  // the first `## ` heading after the title block); historical Reference-runs
+  // mentions of old revisions below that line stay allowed.
+  const introEnd = selftest.indexOf('\n## ', 10);
+  const intro = introEnd === -1 ? selftest : selftest.slice(0, introEnd);
+  const introRevs = [...intro.matchAll(/\d{4}-\d{2}-\d{2}\.\d+/g)].map((m) => m[0]);
+  const currentRev = revValues[0];
+  check('the SELFTEST introduction names only the current kit revision (no stale prose count/revision)',
+    introRevs.length === 1 && introRevs[0] === currentRev && !/72 of 72/.test(intro),
+    `intro revisions=${JSON.stringify(introRevs)} current=${currentRev}`);
+}
 
 // --- 2. Placeholders: used in prompts, declared in the table, and who uses them.
 const PLACEHOLDER = /\{\{([A-Z][A-Z0-9_]*)\}\}/g;
@@ -469,6 +482,21 @@ check('SKILL.md states import.auto only conditionally (D4 probe: key exists, res
 check('every children listing passes --all so closed children are visible to G3, T3, T5 and R5',
   skillFlat.includes('--limit 0 --all') && kit.includes('--limit 0 --all') && selftest.includes('--limit 0 --all'),
   'without --all, bd list hides closed children and a resume re-creates them');
+{
+  // F7 guard (advisory ADV-5): every machine-read children listing (one that
+  // passes --json) must also pass --all, at every site, not only enumerated
+  // ones. Bare `bd list --parent` prose mentions (human-readable, no --json)
+  // are exempt: they describe output shape, they do not feed a resume decision.
+  const listingRe = /bd list --parent[^\n`]*--json[^\n`]*/g;
+  const badListings = [];
+  for (const [name, text] of [['SKILL.md', skill], ['kit', kit], ['SELFTEST.md', selftest]]) {
+    for (const m of text.matchAll(listingRe)) {
+      if (!m[0].includes('--all')) badListings.push(`${name}: ${m[0].trim()}`);
+    }
+  }
+  check('every --json children listing passes --all (F7 invariant, all sites)',
+    badListings.length === 0, badListings.join('; '));
+}
 
 // --- 14. The literal rule on tricky text: an independent reader of the produced literal has to get the text back.
 const readLiteral = (literal) => {

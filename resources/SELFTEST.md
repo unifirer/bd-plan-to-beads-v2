@@ -1,6 +1,6 @@
 # Self-test for bd:plan-to-beads-v2
 
-Written for kit revision 2026-12-08.8. If the kit shows another revision,
+Written for kit revision 2026-12-08.9. If the kit shows another revision,
 re-check the expectations below against it before trusting a failure.
 
 Open this file only when the user asks to test the skill; a normal run never
@@ -17,8 +17,8 @@ description that kept its double quotes lost them, which is why G1 replaces
 them. The full run of 2026-11-30 (see Reference runs) then stored all three
 phase titles, curly quotes and braces included, intact on bd 1.3.4 (7ef2fd05e).
 On Linux, `pwsh` 7.4.6 runs the same literal, native-argument, and source-audit
-checks under `check-kit.mjs --live` (72 of 72 here at kit 2026-12-08.7; re-run at
-the final revision in U7); that proves PowerShell 7 behaviour only and never
+checks under `check-kit.mjs --live` (re-run at the final revision; see the
+live output for the count); that proves PowerShell 7 behaviour only and never
 Windows PowerShell 5.1, whose native-argument wrapping stays an explicit gap.
 
 ## Before you start
