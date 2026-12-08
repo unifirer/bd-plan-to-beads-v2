@@ -35,7 +35,7 @@ plan is ignored.
 
 Before dispatching anything, **Read** the orchestration kit
 `resources/PLAN_TO_BEADS_ORCHESTRATION.md` and confirm it is the right copy.
-This SKILL.md expects **kit revision 2026-12-08.2**; the kit states its own on
+This SKILL.md expects **kit revision 2026-12-08.3**; the kit states its own on
 a `Kit revision:` line at the top. Compare the two as plain text: a revision
 that only looks newer is as wrong as an older one.
 

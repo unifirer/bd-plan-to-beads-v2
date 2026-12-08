@@ -1,6 +1,6 @@
 # Self-test for bd:plan-to-beads-v2
 
-Written for kit revision 2026-12-08.2. If the kit shows another revision,
+Written for kit revision 2026-12-08.3. If the kit shows another revision,
 re-check the expectations below against it before trusting a failure.
 
 Open this file only when the user asks to test the skill; a normal run never
@@ -627,13 +627,14 @@ twenty minutes on an earlier run that day). Expect:
   literal rules changed. `check-kit.mjs` no longer passes this value through a
   shell, since no command carries one any more.
 - **Non-ASCII text.** Change the summary to `Café — naïve ✓ summary text.` and
-  phase 3's title to `Add café — naïve ✓ support`. The kit pastes these as
-  written, and Wave 2 and G3 find the stored text equal to the plan's. Stored
-  mojibake (`cafÃ©`) means the host reaches Windows PowerShell 5.1 by a route
-  that reads command text as ANSI. That is a finding about the kit's literal
-  rules, which would then have to splice every non-ASCII character, not a slip
-  in the setup. `check-kit.mjs --live` covers the shell's half (it hands the
-  shell an encoded command); only this variant shows the host's own route.
+  phase 3's title to `Add café — naïve ✓ support`. The kit splices every
+  non-ASCII character, so no route can garble it, and Wave 2 and G3 find the
+  stored text equal to the plan's. A literal pasted as written through a route
+  that reads command text as ANSI (a `.ps1` file with no byte-order mark, on
+  Windows PowerShell 5.1) stored mojibake (`cafÃ©`) when tested on 2026-12-08;
+  that is what the splice fixes. `check-kit.mjs --live` hands the shell an
+  encoded command and covers the shell's half; this variant also shows the
+  host's own route.
 
 ## When the session cannot start sub-agents
 

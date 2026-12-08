@@ -265,11 +265,11 @@ const CURLY = new Set([0x2018, 0x2019, 0x201a, 0x201b]);
 const psLiteral = (text) => {
   let out = "'";
   let spliced = false;
-  for (const ch of text) {
-    const cp = ch.codePointAt(0);
+  for (let i = 0; i < text.length; i++) {
+    const cp = text.charCodeAt(i);
     if (cp === 0x27) out += "''";
-    else if (CURLY.has(cp)) { out += `' + [char]0x${cp.toString(16).toUpperCase()} + '`; spliced = true; }
-    else out += ch;
+    else if (cp > 0x7f) { out += `' + [char]0x${cp.toString(16).toUpperCase()} + '`; spliced = true; }
+    else out += text[i];
   }
   out += "'";
   return spliced ? `(${out})` : out;
@@ -449,7 +449,7 @@ for (const t of tricky) {
   const literal = psLiteral(t);
   try {
     if (readLiteral(literal) !== t) unread.push(`${JSON.stringify(t)} -> ${literal}`);
-    else if (/[\u2018\u2019\u201a\u201b]/.test(literal) || literal.includes('"')) unread.push(`${JSON.stringify(t)}: a curly or double quote is left in ${literal}`);
+    else if (/[^\x00-\x7F]/.test(literal) || literal.includes('"')) unread.push(`${JSON.stringify(t)}: a non-ASCII character or a double quote is left in ${literal}`);
   } catch (e) { unread.push(`${JSON.stringify(t)}: ${e.message} in ${literal}`); }
 }
 check('the literal rule gives back the original text for apostrophes, curly quotes, paths, and shell characters',

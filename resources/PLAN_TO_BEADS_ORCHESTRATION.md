@@ -1,6 +1,6 @@
 # Plan-to-Beads Orchestration Kit
 
-Kit revision: 2026-12-08.2
+Kit revision: 2026-12-08.3
 
 Companion of the `bd:plan-to-beads-v2` skill. It holds everything the
 coordinator copies into sub-agent prompts: the shared preamble, templates
@@ -107,15 +107,17 @@ once, from the sanitized text (the paths as they are). Build each one in three s
 1. Double every ASCII apostrophe (U+0027): `it's` becomes `it''s`. In a
    single-quoted PowerShell string that is the only escape there is.
 2. Wrap the text in `'...'`.
-3. Splice out each curly quote (U+2018 `‘`, U+2019 `’`, U+201A `‚`,
-   U+201B `‛`) instead of doubling it or leaving it inside the quotes: close
-   the quote before it, add `+ [char]0xNNNN +` with its code point, and reopen
-   the quote, so `’` becomes `' + [char]0x2019 + '`. When anything was
-   spliced, put the whole expression in parentheses so it stays one argument.
-   Keep a quoted string on the left of every `+`: text that starts with a
-   curly quote gives an expression that opens with `''`, because PowerShell
-   joins a `[char]` onto a string, but a `[char]` on the left of `+` is added
-   as a number or rejected.
+3. Splice out every non-ASCII character (code point above U+007F): the curly
+   single quotes (U+2018, U+2019, U+201A, U+201B) and every other one (an
+   accented letter, a dash, a check mark). Close the quote before it, add
+   `+ [char]0xNNNN +` with its code point, and reopen the quote, so `’`
+   becomes `' + [char]0x2019 + '`. When anything was spliced, put the whole
+   expression in parentheses so it stays one argument. Keep a quoted string
+   on the left of every `+`: text that starts with a spliced character gives
+   an expression that opens with `''`, because PowerShell joins a `[char]`
+   onto a string, but a `[char]` on the left of `+` is added as a number or
+   rejected. A character outside the BMP (above U+FFFF) takes two splices,
+   one per surrogate half.
 
 | Text | Value to paste |
 |---|---|
@@ -128,6 +130,7 @@ once, from the sanitized text (the paths as they are). Build each one in three s
 | `C:\plans\it's plan.md` | `'C:\plans\it''s plan.md'` |
 | `C:\Program Files\bd\bd.exe` | `'C:\Program Files\bd\bd.exe'` |
 | `C:\work\it's repo` | `'C:\work\it''s repo'` |
+| `Café — naïve ✓` | `('Caf' + [char]0xE9 + ' ' + [char]0x2014 + ' na' + [char]0xEF + 've ' + [char]0x2713 + '')` |
 
 What follows from this:
 
@@ -156,9 +159,12 @@ What follows from this:
   quote into a literal quote (`a b\` arrives as `a b"`, `a b\\` as `a b\`), and
   no spelling of the literal avoids it; the only fix is not to end with one.
 - **Encoding.** Agents set UTF-8 as their first command (see Preamble), so bd's
-  output is read as UTF-8. Non-ASCII text other than curly single quotes is
-  pasted as written; the self-test's non-ASCII variant checks that it is stored
-  intact on the host's route.
+  output is read as UTF-8. Command text itself reaches a shell by routes that
+  may read it as ANSI (a `.ps1` file with no byte-order mark, on Windows
+  PowerShell 5.1), where a non-ASCII character pasted as written arrives as
+  mojibake (`café` stored as `cafÃ©`, reproduced 2026-12-08). Splicing every
+  non-ASCII character (step 3) keeps the literal plain ASCII, so no route can
+  garble it; ASCII text is pasted as written.
 
 ## Plan name and title matching (T1 and gate G1)
 
