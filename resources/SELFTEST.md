@@ -1,6 +1,6 @@
 # Self-test for bd:plan-to-beads-v2
 
-Written for kit revision 2026-12-08.4. If the kit shows another revision,
+Written for kit revision 2026-12-08.5. If the kit shows another revision,
 re-check the expectations below against it before trusting a failure.
 
 Open this file only when the user asks to test the skill; a normal run never
@@ -149,7 +149,7 @@ The values the coordinator should paste into commands and prompts (compare
 them with what it actually used):
 
 ```
-Epic    : bd create '[SELFTEST] Quoting and structure check' -t epic -p 1 -d 'Throwaway plan that exercises the quoting rules. Safe to delete. Files: src/app.ts, src/util.ts' --json
+Epic    : bd create --title '[SELFTEST] Quoting and structure check' -t epic -p 1 -d 'Throwaway plan that exercises the quoting rules. Safe to delete. Files: src/app.ts, src/util.ts' --json
 Phase 1 : 'Set up the user''s workspace'
           -d 'Create the workspace folder and note the owner''s name.'
 Phase 2 : ('Handle the user' + [char]0x2019 + 's ' + [char]0x2018 + 'smart' + [char]0x2019 + ' quotes')
@@ -573,8 +573,10 @@ twenty minutes on an earlier run that day). Expect:
 - **Two phases with the same title.** G1 appends ` (Phase n)` to both and
   warns; G3 matches the disambiguated titles.
 - **Summary section, `Files:` line, and the line under phase 1 deleted.** The
-  epic and task 1 are created without `-d`: `bd show` shows no description for
-  either, and no task has a flag name where a description should be.
+  epic and task 1 are created without `-d`: neither `bd show` output nor
+  `bd list --parent` carries a description field for them (bd omits an empty
+  description entirely, on 1.3.4), and no task has a flag name where a
+  description should be.
 - **Only phase 1 kept.** N = 1: no T4, 6 agents (2 + 1 + 3), T6 has no later
   ids, and T7 expects +1, +1, +2.
 - **Resume.** After a run, delete phase 3's task (`bd delete <id> --force`,
@@ -585,7 +587,8 @@ twenty minutes on an earlier run that day). Expect:
   as pre-existing.
 - **Interrupted before Wave 4.** After a run, remove both links
   (`bd dep remove <id2> <id1>` and `bd dep remove <id3> <id2>`; `bd dep --help`
-  shows the exact form) and run the same plan again. G1 stops on the epic (R5)
+  shows the exact form; leave the `parent-child` edges alone, `bd dep remove`
+  without a type removes only the `blocks` edge) and run the same plan again. G1 stops on the epic (R5)
   with 3 children and asks whether to check the chain; answer yes. No creator
   runs; G3 checks all three phases; T4 adds both links; T5 and T6 pass and T7
   expects +0, +0, +0; the report marks the epic and the tasks as pre-existing.
@@ -650,8 +653,8 @@ them:
 2. Wave 0 by hand: `bd where` names the workspace's own `.beads`, and
    `bd stats --json` answers with JSON and no `error` key.
 3. Create the epic with the `Epic` command under "What a correct run does",
-   pasted as written. Create each task as T3 does: the phase's pasted title,
-   `-t task -p 2`, its pasted `-d` value, `--deps parent-child:<epic-id>`, and
+   pasted as written. Create each task as T3 does: `--title` with the phase's
+   pasted title, `-t task -p 2`, its pasted `-d` value, `--deps parent-child:<epic-id>`, and
    `--json`. Then run `bd list --parent <epic-id> --json --limit 0`: three
    children whose titles equal the phase titles character for character
    (criteria 3 to 5, by hand).
@@ -675,7 +678,8 @@ start), that its stats equal it. Read the stats a second time: with
 `import.auto` on, deleted ids return from `.beads/issues.jsonl`, so a total
 that climbs back is that re-import, not a failed delete. Then delete
 `plans/selftest.md`, or the whole
-folder when the test ran in an isolated workspace.
+folder's test issues when the test ran in an isolated workspace (not folders
+outside it).
 
 ## Reporting a run
 

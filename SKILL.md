@@ -35,7 +35,7 @@ plan is ignored.
 
 Before dispatching anything, **Read** the orchestration kit
 `resources/PLAN_TO_BEADS_ORCHESTRATION.md` and confirm it is the right copy.
-This SKILL.md expects **kit revision 2026-12-08.4**; the kit states its own on
+This SKILL.md expects **kit revision 2026-12-08.5**; the kit states its own on
 a `Kit revision:` line at the top. Compare the two as plain text: a revision
 that only looks newer is as wrong as an older one.
 
@@ -74,12 +74,7 @@ run never loads it.
 
 ## Concurrency
 
-Send at most 3 Task calls (the host's sub-agent tool, whatever it is named) per
-assistant message, and send the next batch only after the previous one has
-returned. A wave with 3 or fewer agents is one message. The cap exists because
-creators write to one shared database and contend with each other beyond that.
-This section defines the cap. The pipeline table, Wave 3, and the
-anti-patterns repeat it, so change all four together.
+Send at most 3 Task calls (the host's sub-agent tool, whatever it is named) per assistant message, and send the next batch only after the previous one has returned. A wave with 3 or fewer agents is one message. The cap exists because creators write to one shared database and contend with each other beyond that. This section defines the cap. The pipeline table, Wave 3, and the anti-patterns repeat it, so change all four together.
 
 ## Receipts
 
@@ -108,11 +103,7 @@ Agent total for an N-phase plan: `2 + N + 1 + 3` (`2 + N + 3` when N = 1), plus
 any retries.
 
 <HARD-GATE>
-Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the
-workspace's own, or the user has named it. Do not enter Wave 2 until G1
-passes. Do not enter Wave 4 until G3 passes. Do not enter Wave 5 until T4 has
-returned OK (or N = 1). Do not print the final summary until all three Wave-5
-verdicts have arrived. There is no bypass.
+Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the workspace's own, or the user has named it. Do not enter Wave 2 until G1 passes. Do not enter Wave 4 until G3 passes. Do not enter Wave 5 until T4 has returned OK (or N = 1). Do not print the final summary until all three Wave-5 verdicts have arrived. There is no bypass.
 </HARD-GATE>
 
 ## Wave 0: preflight
@@ -224,6 +215,12 @@ verdicts have arrived. There is no bypass.
    path to accept it. Only that reply overrides the check. Keep `DB_ROOT` for
    the Wave 2 line, the final report, and every prompt's Preamble, where each
    agent compares its own `bd where` with it (R10).
+
+   `BEADS_DIR` overrides that walk: set in the session environment, it makes
+   `bd where` answer its folder from every directory. Read `$env:BEADS_DIR`
+   before trusting either test: if set and not the `.beads` folder `bd where`
+   reported, stop and say so; its parent passing proves only that the pin
+   agrees. Clear it only with the user's yes, and warn that it was set.
 5. **Clock and ledger.** Record the start time with `Get-Date` (read it again
    at the end for the elapsed seconds) and start a ledger of every issue id
    this run creates (epic first, then tasks). The ledger goes into any failure
@@ -242,8 +239,8 @@ verdicts have arrived. There is no bypass.
 Dispatch T1 (`PLAN_PATH`, and `PLAN_PATH_PS`, the same path as a PowerShell
 value) and T2 (no inputs of its own) in one message, then check:
 
-1. T1 returned `STATUS: OK`, or `PARTIAL` whose reason is only an empty summary
-   or files list, or `phase numbers start at 0`. If T1 returned no STATUS or
+1. T1 returned `STATUS: OK`, or `PARTIAL` with reason `phase numbers start at 0`.
+   (An empty summary or files list is OK, not PARTIAL.) If T1 returned no STATUS or
    said its prompt was incomplete, apply R1; if its reason says the host
    refused to start it, apply R9; if it names the database, the workspace, or
    the bd selection, apply R10. For any other PARTIAL or FAILED, stop and
@@ -316,14 +313,16 @@ PowerShell values (kit, PowerShell literals). If the description is empty, omit
 `-d` altogether:
 
 ```
-bd create <title value> -t epic -p 1 [-d <description value>] --json
+bd create --title <title value> -t epic -p 1 [-d <description value>] --json
 ```
+
+The title goes through `--title`, never bare positional: a title starting with `-` is parsed as a flag when positional.
 
 Parse the epic id from the value that starts at the first `{`, ignoring every
 other line (bd may warn before it and note after), and add it to the ledger.
 Then compare the title and description in that output, where it has them,
 with the plain text you built them from (the description field is
-`description` on some bd builds and `desc` on others). A difference means a
+`description` on some bd builds and `desc` on others, and bd omits an empty description entirely, so an absent field with an empty built description matches). A difference means a
 literal was built wrongly or the text was garbled on its way to bd, and every
 creator's literal comes from the same builder, so stop with a failure report
 (R8) before dispatching any. If the command fails, do not blindly retry: the
@@ -362,11 +361,10 @@ results can arrive offset or misattributed:
 4. Once the titles match one-to-one, compare descriptions. The field is called
    `description` on some bd builds and `desc` on others, even among builds that
    report the same version, so read whichever is there. If no child in the list
-   output has either field while a manifest description is not empty, say in
-   the warnings that descriptions were not checked and compare nothing.
-   Otherwise, for each child created in this run (its creator reported
-   `reused: false`), the description in the same list output must equal the
-   manifest description, and an absent field on that child means an empty one.
+   output has either field, say in the warnings that descriptions were not
+   checked and compare nothing: bd omits an empty description entirely, so an
+   absent field on every child proves nothing about any one child. Otherwise,
+   for each child created in this run (its creator reported `reused: false`), the description in the same list output must equal the manifest description, and an absent field on a child whose manifest description is empty matches.
    Nothing else reads a description back, so a garbled one (mojibake, a dropped
    quote) shows only here. A difference is a warning, not a stop: the graph is
    right and nothing depends on a description. Name the phase and both texts,
@@ -465,7 +463,8 @@ kit).
 - Skipping G1, or checking only `open` issues, so a half-finished earlier run
   is missed.
 - Taking a `bd stats --json` response as proof that the database is the
-  project's own; Wave 0 step 4 checks `bd where`.
+  project's own; Wave 0 step 4 checks `bd where`, and `BEADS_DIR` pins that
+  answer from every directory.
 - Entering Wave 1 on a `bd stats --json` reply that is not JSON or holds an
   `error` key; Wave 0 step 3 stops on it.
 - Letting creators set cross-phase `blocks` deps; only T4 wires those.

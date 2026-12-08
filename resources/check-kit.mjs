@@ -310,7 +310,7 @@ const planFiles = selftest.match(/^Files: (`[^`]+`(?:, `[^`]+`)*)\./m)?.[1]?.spl
 const epicLine = selftest.match(/^Epic\s*: (.+)$/m)?.[1];
 if (![planName, planSummary, planFiles, epicLine].every(Boolean)) warn('SELFTEST\'s epic command follows the literal rules', 'could not find the plan name, summary, files, or Epic line');
 else {
-  const expected = `bd create ${psLiteral(planName)} -t epic -p 1 -d ${psLiteral(`${planSummary} Files: ${planFiles.join(', ')}`)} --json`;
+  const expected = `bd create --title ${psLiteral(planName)} -t epic -p 1 -d ${psLiteral(`${planSummary} Files: ${planFiles.join(', ')}`)} --json`;
   check('SELFTEST\'s epic command is what the rules give for its plan', epicLine === expected, `SELFTEST: ${epicLine}; rules give: ${expected}`);
 }
 
@@ -346,6 +346,18 @@ check('the literals section says why no literal contains a double quote (sanitiz
   /Sanitizing already replaced every/.test(kit) && /no literal built from sanitized text contains one/.test(kit));
 check('T3 ends FAILED | wrong database when bd cannot find its epic (a creator in another database)',
   /wrong database: epic \{\{EPIC_ID\}\} not found/.test((prompts.get('T3') ?? '').replace(/\s+/g, ' ')));
+check('Wave 2 and T3 pass titles with --title, never bare positional (a leading dash is a flag)',
+  /bd create --title/.test(skill) && /bd create --title/.test(prompts.get('T3') ?? ''));
+check('the Preamble does not point agents at kit sections they never see',
+  !(prompts.get('Preamble') ?? '').includes('(Receipts above)'));
+check('T2 keeps epics by issue_type, the field bd list --json prints',
+  /issue_type/.test(prompts.get('T2') ?? ''));
+check('Wave 0 names BEADS_DIR as an override of bd where',
+  skill.includes('BEADS_DIR') && skill.includes('$env:BEADS_DIR'));
+check('G3 treats a description absent from every child as not checked, not per-child empty',
+  skillFlat.includes('If no child in the list output has either field') && skillFlat.includes('bd omits an empty description entirely'));
+check('SELFTEST expects no description field at all for an omitted -d',
+  selftest.includes('neither `bd show` output nor') && selftest.includes('bd omits an empty'));
 const t1Flat = (prompts.get('T1') ?? '').replace(/\s+/g, ' ');
 check('T1 says how to write a double quote, and leaves the DATA line out on FAILED',
   /written \\" and stays a straight double quote/.test(t1Flat) && /leave the DATA line out/.test(t1Flat));

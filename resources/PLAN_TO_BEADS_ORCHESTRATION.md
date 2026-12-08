@@ -1,6 +1,6 @@
 # Plan-to-Beads Orchestration Kit
 
-Kit revision: 2026-12-08.4
+Kit revision: 2026-12-08.5
 
 Companion of the `bd:plan-to-beads-v2` skill. It holds everything the
 coordinator copies into sub-agent prompts: the shared preamble, templates
@@ -456,7 +456,8 @@ it exactly.
    other bd command and end with STATUS: FAILED | could not select bd: <the
    error>. Otherwise take the `.beads` folder it reports: the first line that
    is a path, or the `path` field of `bd where --json`. Never the first line
-   outright, which can be a schema-skew `Warning:` instead (Receipts above).
+   outright, which can be a schema-skew `Warning:` instead. The coordinator
+   compares that folder with its own `bd where`; a warning line is not a path.
    That folder's parent has to equal {{DB_ROOT}}, ignoring letter case, slash
    direction, and a trailing separator. If it does not, or `bd where` fails in
    any other way or prints no path, run no other bd command and end with
@@ -602,7 +603,8 @@ Run, in order:
    This one call covers every non-closed status. If bd rejects the status
    list, return FAILED with bd's error text; do not drop a status, because an
    epic in a status you skipped would go unseen.
-From that list keep only issues whose type is epic. Every other issue is
+From that list keep only issues whose `issue_type` is epic (bd 1.3.4 prints
+`issue_type`, not `type`, in `bd list --json`). Every other issue is
 dropped from your answer, because the coordinator only needs epics to detect an
 earlier import of the same plan.
 Return only:
@@ -624,7 +626,10 @@ Attempt loop (at most 3 attempts, wait 2 seconds between attempts):
      child's title equals the exact text above, do NOT create. Return its id
      with "reused": true and STATUS: OK.
   B. Create:
-     bd create {{PHASE_TITLE_PS}} -t task -p 2 {{DESCRIPTION_ARGS}} --deps parent-child:{{EPIC_ID}} --json
+     bd create --title {{PHASE_TITLE_PS}} -t task -p 2 {{DESCRIPTION_ARGS}} --deps parent-child:{{EPIC_ID}} --json
+     The title goes through `--title`, never as a bare positional: a title
+     starting with `-` is parsed as a flag when positional. `--title` stores
+     it verbatim.
   C. Take the id from stdout. If stdout has no id or the command errored, go
      back to A: the issue may exist already. One error is final: when bd says
      it cannot find the --deps target {{EPIC_ID}}, you are in another database
