@@ -1,6 +1,6 @@
 # Self-test for bd:plan-to-beads-v2
 
-Written for kit revision 2026-12-08.3. If the kit shows another revision,
+Written for kit revision 2026-12-08.4. If the kit shows another revision,
 re-check the expectations below against it before trusting a failure.
 
 Open this file only when the user asks to test the skill; a normal run never

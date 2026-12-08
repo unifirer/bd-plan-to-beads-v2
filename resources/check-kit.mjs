@@ -340,6 +340,10 @@ check('R1 covers a bd agent\'s result without beads_dir and a manifest that the 
   /beads_dir/.test(r1Text) && /source audit/.test(r1Text));
 check('R10 covers a beads_dir whose parent is not DB_ROOT, and a T2 baseline from another database',
   /beads_dir/.test(r10Text) && /baseline/.test(r10Text));
+check('Receipts routes a receiptless T2 with a foreign baseline to R10, checked before R1',
+  /baseline catch is checked\s+first/.test(kit) && /is R10, checked before this rule/.test(r1Text));
+check('the literals section says why no literal contains a double quote (sanitizing replaced it)',
+  /Sanitizing already replaced every/.test(kit) && /no literal built from sanitized text contains one/.test(kit));
 check('T3 ends FAILED | wrong database when bd cannot find its epic (a creator in another database)',
   /wrong database: epic \{\{EPIC_ID\}\} not found/.test((prompts.get('T3') ?? '').replace(/\s+/g, ' ')));
 const t1Flat = (prompts.get('T1') ?? '').replace(/\s+/g, ' ');

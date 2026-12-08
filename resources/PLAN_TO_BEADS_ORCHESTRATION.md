@@ -1,6 +1,6 @@
 # Plan-to-Beads Orchestration Kit
 
-Kit revision: 2026-12-08.3
+Kit revision: 2026-12-08.4
 
 Companion of the `bd:plan-to-beads-v2` skill. It holds everything the
 coordinator copies into sub-agent prompts: the shared preamble, templates
@@ -148,8 +148,11 @@ What follows from this:
   has no quote character and no non-ASCII byte, so every route stores the same
   text.
 - **No double quotes for text.** Windows PowerShell 5.1 drops embedded double
-  quotes when it passes arguments to native programs. Single quotes also keep
-  `$`, backticks, and `{}` literal.
+  quotes when it passes arguments to native programs, so a literal carrying
+  one reaches `bd` without it. Sanitizing already replaced every `"` with
+  `'`, so no literal built from sanitized text contains one; that replacement
+  is what makes this safe as well as what makes the rule hold. Single quotes
+  also keep `$`, backticks, and `{}` literal.
 - **Empty values.** Windows PowerShell 5.1 also drops an empty-string argument,
   so `-d ''` makes bd read the next flag as the description. When a description
   is empty, leave `-d` out entirely (`{{DESCRIPTION_ARGS}}` becomes nothing).
@@ -359,7 +362,11 @@ accepted it. The receipt makes the check the coordinator's own. The moment a
 result arrives, whatever its STATUS says and before anything else in it is used:
 
 - An OK or PARTIAL result from a bd agent with no `beads_dir`, or an empty or
-  non-string one: the agent slipped on the output contract (R1).
+  non-string one: the agent slipped on the output contract (R1). One exception:
+  a T2 in this state whose `stats` baseline also proves another database (last
+  paragraph below) is R10, not R1. A resend would run in the same wrong
+  environment and meet the same problem, so the baseline catch is checked
+  first and wins over the missing receipt.
 - The parent folder of `beads_dir` is not `DB_ROOT`, compared as Wave 0 step 4
   compares it (letter case, slash direction, and a trailing separator
   ignored): R10, even on `STATUS: OK`, and nothing else in the result is used.
@@ -759,7 +766,9 @@ folder included.
   output contract. Rebuild it from the kit with every placeholder filled and
   send the whole prompt again, never just the missing role or value, and retry
   once. A second miss is FAILED. Never repair a DATA line by hand: a repaired
-  title is a guess, and so is a string edited to pass the audit.
+  title is a guess, and so is a string edited to pass the audit. A bd agent's
+  OK without `beads_dir` whose other data also proves another database (T2's
+  baseline, Receipts) is R10, checked before this rule: do not resend it.
 - **R2 (creator failed permanently):** the coordinator reruns T3 serially for
   the missing phases only, then re-runs G3. T3 is idempotent, so this is safe
   even if the earlier attempt actually succeeded. A creator whose reason is one
