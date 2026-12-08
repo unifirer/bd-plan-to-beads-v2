@@ -346,6 +346,9 @@ check('the literals section says why no literal contains a double quote (sanitiz
   /Sanitizing already replaced every/.test(kit) && /no literal built from sanitized text contains one/.test(kit));
 check('T3 ends FAILED | wrong database when bd cannot find its epic (a creator in another database)',
   /wrong database: epic \{\{EPIC_ID\}\} not found/.test((prompts.get('T3') ?? '').replace(/\s+/g, ' ')));
+check('the Preamble routes a bd where that itself cannot run to could not select bd, not wrong database',
+  /bd where` itself cannot run/.test(prompts.get('Preamble') ?? '')
+  && !/or `bd where` fails in\s+any other way or prints no path, run no other bd command and end with\s+STATUS: FAILED \| wrong database/.test((prompts.get('Preamble') ?? '').replace(/\s+/g, ' ')));
 check('Wave 2 and T3 pass titles with --title, never bare positional (a leading dash is a flag)',
   /bd create --title/.test(skill) && /bd create --title/.test(prompts.get('T3') ?? ''));
 check('the Preamble does not point agents at kit sections they never see',
@@ -358,6 +361,12 @@ check('G3 treats a description absent from every child as not checked, not per-c
   skillFlat.includes('If no child in the list output has either field') && skillFlat.includes('bd omits an empty description entirely'));
 check('SELFTEST expects no description field at all for an omitted -d',
   selftest.includes('neither `bd show` output nor') && selftest.includes('bd omits an empty'));
+check('G3 and R5 list children with --all so a closed task stays visible',
+  skill.includes('bd list --parent <epic-id> --json --limit 0 --all') && kit.includes('bd list --parent <id> --json --limit 0 --all'));
+check('SKILL.md and SELFTEST.md agree that not checked means compare nothing',
+  skillFlat.includes('descriptions were not checked and compare nothing') && selftest.replace(/\s+/g, ' ').includes('descriptions were not checked and compare nothing') && !selftest.includes('compare them yourself with'));
+check('Wave 0 reads bd where as the first line that is a path, never the first line outright',
+  skillFlat.includes('first path line') && skillFlat.includes('never the first line outright'));
 const t1Flat = (prompts.get('T1') ?? '').replace(/\s+/g, ' ');
 check('T1 says how to write a double quote, and leaves the DATA line out on FAILED',
   /written \\" and stays a straight double quote/.test(t1Flat) && /leave the DATA line out/.test(t1Flat));
@@ -428,6 +437,38 @@ check('the kit\'s sanitize removes trailing backslashes and says why, and SKILL.
   /remove every trailing backslash/i.test(sanitizeSection) && /5\.1/.test(sanitizeSection)
   && /remove trailing backslashes/i.test(skillFlat),
   `kit says so: ${/remove every trailing backslash/i.test(sanitizeSection)}; SKILL.md says so: ${/remove trailing backslashes/i.test(skillFlat)}`);
+check('the sanitize step repeats trim and backslash strip to a fixpoint (one extra trim is not enough)',
+  /repeat to a fixpoint/i.test(sanitizeSection) && /until the value is stable/i.test(sanitizeSection)
+  && /repeated until stable/i.test(skillFlat) && !/then trim again/i.test(sanitizeSection)
+  && !/and then trim\s+again \(kit, Sanitizing\)/.test(skillFlat),
+  'checked on bd 1.3.4 (7ef2fd05e): `Archive J:\\old data\\ ` and `\\ \\`');
+{
+  const B = String.fromCharCode(92);
+  const fixpoint = (s) => { let cur = s; for (;;) { const t = cur.trim().replace(/\\+$/, ''); if (t === cur) return t.trim(); cur = t; } };
+  const cases = [
+    ['Archive J:' + B + 'old data' + B + ' ', 'Archive J:' + B + 'old data'],
+    [B + ' ' + B, ''],
+    [' ' + B + ' ' + B + ' ', ''],
+    [B + B + ' ' + B + B, ''],
+    ['Archive J:' + B + 'old data' + B + ' ' + B, 'Archive J:' + B + 'old data'],
+    ['test' + B + ' ' + B + ' ' + B, 'test'],
+  ];
+  const badCases = cases.filter(([input, expected]) => fixpoint(input) !== expected || fixpoint(input).endsWith(B));
+  check('the sanitize fixpoint clears backslash-space-backslash values (simulated kit loop)', badCases.length === 0,
+    badCases.map(([i, e]) => `${JSON.stringify(i)} -> ${JSON.stringify(fixpoint(i))}, want ${JSON.stringify(e)}`).join('; '));
+}
+check('SKILL.md states import.auto only conditionally (D4 probe: key exists, resurrection not proven on bd 1.3.4)',
+  skillFlat.includes('this bd build auto-imports `.beads/issues.jsonl` on read')
+  && skillFlat.includes('(not proven on bd 1.3.4 (7ef2fd05e))')
+  && skillFlat.includes('user-consent rule')
+  && !/import\.auto` is on \(the default\)/.test(skill)
+  && !/import\.auto false/.test(skill + kit)
+  && /if this bd build auto-imports `\.beads\/issues\.jsonl` on read/.test(kit)
+  && selftest.includes('d4p-ixl') && selftest.includes('stayed deleted'),
+  'probe 2026-12-08 bd 1.3.4 proxied d4p-ixl and d4p-u0u stayed deleted twice, stats 0, no issues.jsonl');
+check('every children listing passes --all so closed children are visible to G3, T3, T5 and R5',
+  skillFlat.includes('--limit 0 --all') && kit.includes('--limit 0 --all') && selftest.includes('--limit 0 --all'),
+  'without --all, bd list hides closed children and a resume re-creates them');
 
 // --- 14. The literal rule on tricky text: an independent reader of the produced literal has to get the text back.
 const readLiteral = (literal) => {

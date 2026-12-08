@@ -1,6 +1,6 @@
 # Self-test for bd:plan-to-beads-v2
 
-Written for kit revision 2026-12-08.5. If the kit shows another revision,
+Written for kit revision 2026-12-08.8. If the kit shows another revision,
 re-check the expectations below against it before trusting a failure.
 
 Open this file only when the user asks to test the skill; a normal run never
@@ -16,6 +16,10 @@ writing the curly quotes literally, doubled or not, stored mojibake instead. A
 description that kept its double quotes lost them, which is why G1 replaces
 them. The full run of 2026-11-30 (see Reference runs) then stored all three
 phase titles, curly quotes and braces included, intact on bd 1.3.4 (7ef2fd05e).
+On Linux, `pwsh` 7.4.6 runs the same literal, native-argument, and source-audit
+checks under `check-kit.mjs --live` (72 of 72 here at kit 2026-12-08.7; re-run at
+the final revision in U7); that proves PowerShell 7 behaviour only and never
+Windows PowerShell 5.1, whose native-argument wrapping stays an explicit gap.
 
 ## Before you start
 
@@ -194,7 +198,7 @@ Pass criteria:
    in `bd list` output and `description` in `bd show`, and on 2026-12-01 the
    same version string printed `description` in `bd list`); only on a build
    whose list output has neither does it say that descriptions were not
-   checked, and then you compare them yourself with `bd show`. The title
+   checked and compare nothing. The title
    comparison reads the coordinator's own `bd list` output, so it needs the
    encoding line from Wave 0: without it phase 2's curly quotes come back as
    `ΓÇÖ`, and G3 stops on a wrongly built literal that was only misread (R7).
@@ -448,6 +452,17 @@ warning's parent with `{{DB_ROOT}}` and stop a usable database as `wrong
 database`; both now say the first line that is a path, or the `path` field of
 `--json`.
 
+D4 probe (2026-12-08, bd 1.3.4 (7ef2fd05e), proxied isolated folder
+`/tmp/bdplan-d4-probe-u2b`, prefix `d4p`): created `d4p-ixl`, deleted it with
+`bd delete --force`, then read stats and `bd show d4p-ixl` twice. The id
+stayed deleted (stats total 0 both reads, `not found` both times) and no
+`.beads/issues.jsonl` existed, although `bd config show` lists
+`import.auto = true (default)`. An earlier probe the same day (`d4p-u0u`)
+saw the same. So the key exists but auto-import resurrection is not proven
+on this build: SKILL.md now uses conditional wording only, and deleting the
+JSONL stays a user-consent rule. Kit 2026-12-08.8 also makes sanitize step 4
+a fixpoint (see the backslash-space-backslash variant below).
+
 Not run: preview, a pasted plan, no path given, four phases, a curly
 apostrophe in the plan title, Windows paths, non-ASCII text, a linked
 worktree, a stopped Dolt server, interrupted before Wave 4, resume after a
@@ -629,6 +644,13 @@ twenty minutes on an earlier run that day). Expect:
   ending in `"` or in `\` is a finding: the sanitize step was skipped, or the
   literal rules changed. `check-kit.mjs` no longer passes this value through a
   shell, since no command carries one any more.
+- **Title ending in backslash-space-backslash (D5 fixpoint).** Change phase
+  1's title to `Archive J:\old data\ \` (backslash, space, backslash last).
+  G1's sanitize loop (trim, strip trailing backslashes, repeated until
+  stable) stores `Archive J:\old data` with no trailing `\` or `"`, counts
+  it as one sanitized string, and never lets a lone trailing backslash
+  reach a command. A value of only `\ \` collapses to empty and stops at
+  G1 as an empty title.
 - **Non-ASCII text.** Change the summary to `Café — naïve ✓ summary text.` and
   phase 3's title to `Add café — naïve ✓ support`. The kit splices every
   non-ASCII character, so no route can garble it, and Wave 2 and G3 find the
@@ -655,7 +677,7 @@ them:
 3. Create the epic with the `Epic` command under "What a correct run does",
    pasted as written. Create each task as T3 does: `--title` with the phase's
    pasted title, `-t task -p 2`, its pasted `-d` value, `--deps parent-child:<epic-id>`, and
-   `--json`. Then run `bd list --parent <epic-id> --json --limit 0`: three
+   `--json`. Then run `bd list --parent <epic-id> --json --limit 0 --all`: three
    children whose titles equal the phase titles character for character
    (criteria 3 to 5, by hand).
 4. `bd dep add <id2> <id1>` and `bd dep add <id3> <id2>`, then
@@ -674,8 +696,8 @@ Follow the kit's cleanup recipe: show the ledger ids and titles, wait for a
 yes (or use the one given up front, see Before you start), delete the tasks and
 then the epic, and confirm with `bd stats --json` that the totals are back at
 the baseline, and, if you took a snapshot of another database (Before you
-start), that its stats equal it. Read the stats a second time: with
-`import.auto` on, deleted ids return from `.beads/issues.jsonl`, so a total
+start), that its stats equal it. Read the stats a second time: if this bd
+build auto-imports `.beads/issues.jsonl` on read, deleted ids return, so a total
 that climbs back is that re-import, not a failed delete. Then delete
 `plans/selftest.md`, or the whole
 folder's test issues when the test ran in an isolated workspace (not folders

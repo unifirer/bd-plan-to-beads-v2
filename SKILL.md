@@ -35,7 +35,7 @@ plan is ignored.
 
 Before dispatching anything, **Read** the orchestration kit
 `resources/PLAN_TO_BEADS_ORCHESTRATION.md` and confirm it is the right copy.
-This SKILL.md expects **kit revision 2026-12-08.5**; the kit states its own on
+This SKILL.md expects **kit revision 2026-12-08.8**; the kit states its own on
 a `Kit revision:` line at the top. Compare the two as plain text: a revision
 that only looks newer is as wrong as an older one.
 
@@ -172,9 +172,8 @@ Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the works
    2. Run `bd stats --json` and parse what it prints. This only checks that
       bd answers with stats; T2 takes the baseline. You may first see a line
       like `auto-imported N issues from ...\.beads\issues.jsonl` on stderr when
-      `import.auto` is on (the default): bd re-imports `.beads/issues.jsonl`
-      and can resurrect issues deleted earlier in the session, or hide a
-      deletion behind a stale export. Stop and say so, creating nothing, if
+      this bd build auto-imports `.beads/issues.jsonl` on read: deleted ids
+      can come back (not proven on bd 1.3.4 (7ef2fd05e)). Stop and say so, creating nothing, if
       no beads database is reachable from `WORKSPACE`, the output
       is not JSON, or the JSON is an object with an `error` key (a locked
       workspace answers `{"error": "a maintenance operation is
@@ -192,14 +191,13 @@ Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the works
 
    Every later wave needs a working database, and failing now is cheaper than
    failing after T1 has run. An `auto-imported ... issues.jsonl` line means
-   `import.auto` re-imported the export: do not rewrite config or delete the
-   JSONL without the user's yes; stop and ask. Second stats read at cleanup.
+   export on read: report it and stop and ask before rewriting config or deleting the JSONL (user-consent rule). Second stats read at cleanup.
 4. **Database ownership.** A `bd stats --json` response proves little: bd
    finds a database by walking up from `WORKSPACE`, so it can answer from the
    user-level `.beads` in the home folder, and the epic and every task would
-   land there. Run `bd where`, read the `.beads` folder it reports, and call
-   that folder's parent `DB_ROOT`. `DB_ROOT` is the workspace's own when either
-   test passes:
+   land there. Run `bd where` (first path line or `path` in `--json`; never the
+   first line outright; kit, Receipts), and call that folder's parent `DB_ROOT`.
+   `DB_ROOT` is the workspace's own when either test passes:
    - it equals `WORKSPACE`;
    - it equals the parent of the directory that
      `git rev-parse --path-format=absolute --git-common-dir` prints. This also
@@ -273,7 +271,8 @@ value) and T2 (no inputs of its own) in one message, then check:
    does this, so a change here means T1 missed it. Then, in the plan title,
    summary, every `files` entry (the epic description is built from them), and
    every phase title and description, replace `"` with `'`, join line breaks
-   with a single space, trim, and remove trailing backslashes: Windows
+   with a single space, trim, remove trailing backslashes and trim,
+   repeated until stable (kit, Sanitizing): Windows
    PowerShell 5.1 turns one at the end of an argument that holds a space into a
    literal quote. Nothing else may change. Count the changed strings and keep
    the count for the report. If the title is empty after this, stop: the plan
@@ -345,7 +344,7 @@ dispatch only the phases that have no child yet.
 G3 compares against the database, not just agent output, because parallel Task
 results can arrive offset or misattributed:
 
-1. List the epic's children with `bd list --parent <epic-id> --json --limit 0`.
+1. List the epic's children with `bd list --parent <epic-id> --json --limit 0 --all`.
    Do not use `bd show` for this: its output has no children list, so the epic
    would look empty. bd may print a notice before or after that JSON, so read
    the value that starts at the first `[` or `{` and ignore every other line.

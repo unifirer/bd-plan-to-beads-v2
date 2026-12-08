@@ -1,6 +1,6 @@
 # Plan-to-Beads Orchestration Kit
 
-Kit revision: 2026-12-08.5
+Kit revision: 2026-12-08.8
 
 Companion of the `bd:plan-to-beads-v2` skill. It holds everything the
 coordinator copies into sub-agent prompts: the shared preamble, templates
@@ -309,7 +309,15 @@ above runs first. Then:
    line break. A backslash and an `n` that were in the plan itself, as in
    `C:\new`, are ordinary text and stay.
 3. Trim leading and trailing whitespace.
-4. Remove every trailing backslash (U+005C). Windows PowerShell 5.1 wraps an
+4. Repeat to a fixpoint: trim, then remove every trailing backslash
+   (U+005C), and repeat until the value is stable (equivalently, strip a
+   trailing run made only of spaces and backslashes together, then trim).
+   One extra trim is not enough: a value such as `Archive J:\old data\ `
+   (backslash, then space) trims to a trailing backslash in step 3, so the
+   loop removes it and trims again; a value such as `\ \` (backslash,
+   space, backslash) or ` \ \ ` still ends in a backslash after one strip
+   and one trim, and only the loop clears it, while a value that was only
+   backslashes and spaces collapses to empty. Windows PowerShell 5.1 wraps an
    argument that contains a space in double quotes and does not double a
    backslash before the closing quote, so a value ending in `\` reaches bd as
    one ending in `"`, and a value ending in `\\` as one ending in `\`. A plan
@@ -374,7 +382,9 @@ result arrives, whatever its STATUS says and before anything else in it is used:
   resolves a `--deps` target before it creates, so a creator in the wrong
   database fails without leaving an orphan, but do not rely on that: the
   failure report names the path and the ids the agent returned and leaves any
-  cleanup to the user.
+  cleanup to the user. Adding a `blocks` edge needs no target resolution in
+  the same way, so a linker in the wrong database can leave edges behind
+  there; the report names that database for the same reason.
 
 `bd where` prints the `.beads` folder as the first line that is a path, and as
 `path` in its `--json` form (checked on 2026-12-02 on the bd 1.3.4
@@ -395,7 +405,11 @@ in Wave 0 (seconds earlier, same database). When they differ, read
 session wrote in between: use T2's baseline and add a warning. If it does not,
 T2 read another database: R10. `bd list --parent <id>` prints `[]` with exit
 code 0 for an id the database does not have, so an empty children list proves
-nothing about which database an agent is in.
+nothing about which database an agent is in. The children listings in this kit
+pass `--all` as well as `--limit 0`: without it, `bd list` hides closed
+children (checked on bd 1.3.4 (7ef2fd05e), 2026-12-08: a closed phase task
+vanished from the default listing and reappeared with `--all`), so a resume
+would re-create a finished phase as a duplicate. R5 depends on seeing them.
 
 ---
 
@@ -414,9 +428,14 @@ user-level database and still returned `STATUS: OK`, and a creator in that
 state would have written there. The full run of 2026-12-01 (kit 2026-12-01.1)
 was the first to use them, and it needed no agent rerun (SELFTEST.md, Reference
 runs). It also showed that `Set-Alias` accepts any value and fails only when
-`bd` first runs, so a bad `{{BD_PATH_PS}}` surfaced as a failed `bd where` and
-was reported as `wrong database`; rule 2 now names that case `could not select
-bd`.
+`bd` first runs, so a bad `{{BD_PATH_PS}}` surfaced as a failed `bd where`
+and was reported as `wrong database`; rule 2 now names that case `could not
+select bd`. A later run (2026-12-08) showed the wider hole: a `bd` that
+cannot start at all (missing library, loader relocation error) also
+surfaced as `wrong database`, because rule 2 then routed every other
+`bd where` failure there; rule 2 now routes any failure to run `bd where`
+itself to `could not select bd` and reserves `wrong database` for a path
+whose parent actually differs.
 
 The `beads_dir` receipt (rules 2 and 6, and Receipts above) answers a defect
 the 2026-12-02 run found: in one of two runs, a T2 that had been sent the wrong
@@ -451,21 +470,24 @@ it exactly.
    STATUS: FAILED | could not enter the workspace: <the error>. If the third
    line errors, end with STATUS: FAILED | could not select bd: <the error>.
    If your task below runs bd, run `bd where` once before any other bd
-   command. If it fails with an error that says bd is not recognized (the
-   alias line accepts any value and fails only when bd first runs), run no
-   other bd command and end with STATUS: FAILED | could not select bd: <the
-   error>. Otherwise take the `.beads` folder it reports: the first line that
-   is a path, or the `path` field of `bd where --json`. Never the first line
-   outright, which can be a schema-skew `Warning:` instead. The coordinator
-   compares that folder with its own `bd where`; a warning line is not a path.
-   That folder's parent has to equal {{DB_ROOT}}, ignoring letter case, slash
-   direction, and a trailing separator. If it does not, or `bd where` fails in
-   any other way or prints no path, run no other bd command and end with
-   STATUS: FAILED | wrong database: <the path bd reported, or the error>. Otherwise keep that `.beads`
-   folder path: your DATA object has to carry it as "beads_dir" (rule 6),
-   copied from bd's output with each backslash written as a forward slash. A
-   path you build from {{DB_ROOT}} yourself is a fabrication, and the
-   coordinator compares yours with its own.
+   command. If `bd where` itself cannot run (the alias accepts any value and
+   fails only when `bd` first runs, so a bad `{{BD_PATH_PS}}`, a build that
+   will not start, or a loader error all land here: an error that says bd is
+   not recognized, a missing-library or relocation error, an exit with no
+   path printed), run no other bd command and end with
+   STATUS: FAILED | could not select bd: <the error>. Otherwise take the
+   `.beads` folder it reports: the first line that is a path, or the `path`
+   field of `bd where --json`. Never the first line outright, which can be a
+   schema-skew `Warning:` instead. The coordinator compares that folder with
+   its own `bd where`; a warning line is not a path. That folder's parent has
+   to equal {{DB_ROOT}}, ignoring letter case, slash direction, and a
+   trailing separator. If it does not, end with STATUS: FAILED | wrong
+   database: <the path bd reported>. (A `bd where` that prints no path at all
+   is the could-not-select case above, not this one.) Otherwise keep that
+   `.beads` folder path: your DATA object has to carry it as "beads_dir"
+   (rule 6), copied from bd's output with each backslash written as a
+   forward slash. A path you build from {{DB_ROOT}} yourself is a
+   fabrication, and the coordinator compares yours with its own.
    Run beads only through the bd CLI, as `bd <subcommand> ...`, and add --json
    wherever it is supported. Titles, descriptions, and file paths that a
    command needs appear in this prompt only as ready-made PowerShell values: a
@@ -480,7 +502,7 @@ it exactly.
    subcommand, look up its unlimited form with `bd <subcommand> --help`. If you
    cannot confirm an output is complete, set "truncated": true in DATA.
 5. Reading bd output. Children of an epic: list them with
-   `bd list --parent <epic-id> --json --limit 0`; `bd show <epic-id> --json`
+   `bd list --parent <epic-id> --json --limit 0 --all`; `bd show <epic-id> --json`
    does not list them, so never count children from its output.
    Dependencies: `bd show <id> --json` prints a JSON array holding one object,
    so read element 0. Its `dependencies` entries are what the issue depends
@@ -754,10 +776,10 @@ run `bd delete <id> --force` for each task and finally for the epic. Deleting an
 issue also removes its dependency links, so no `bd dep remove` is needed.
 Confirm with `bd stats --json` that totals are back at the baseline and that
 `bd show <id>` reports every id in the ledger as not found. Read the stats a
-second time: with `import.auto` on (the default), bd re-imports
-`.beads/issues.jsonl` and deleted ids come back, so a total that climbs back
+second time: if this bd build auto-imports `.beads/issues.jsonl` on read,
+deleted ids come back, so a total that climbs back
 means the export still holds them. Report that instead of claiming the
-totals returned; removing the export or setting `import.auto false` needs
+totals returned; removing the export needs
 the user's yes. Then delete the
 throwaway plan and any other temp files the test created, an isolated test
 folder included.
@@ -789,14 +811,14 @@ folder included.
   agent, and data.
 - **R5 (existing epic at G1):** stop and report the existing epic's id, status,
   and child count (status from element 0 of `bd show <id> --json`, which
-    prints an array; children from `bd list --parent <id> --json --limit 0`,
+    prints an array; children from `bd list --parent <id> --json --limit 0 --all`,
     after ignoring any notice bd printed before or after that JSON; read each
     listed child's `status` too). Then:
   - A listed child whose `status` is `in_progress` or `closed`, or a task the
     user says they have closed since the import: stop and say that a resume
     assumes untouched tasks. T5 to T7 expect the first task ready and the rest
-    blocked, and `bd list` may leave closed tasks out, so a finished phase
-    would look missing and be created a second time. Finishing that epic is
+    blocked, and a finished phase would look missing in a listing without
+    `--all` and be created a second time. Finishing that epic is
     the user's job: create nothing.
   - It has fewer children than the plan has phases, every child title matches a
     manifest phase title, every listed child is `open`, and the user says yes
@@ -810,7 +832,7 @@ folder included.
     stopped at Wave 4 or 5 with the tasks unlinked, so ask whether to check
     and finish the chain. On a yes, run G3 against all phases, then Wave 4 and
     Wave 5 with 0, 0, 0 as the expected values (no creator was dispatched);
-    otherwise suggest `bd list --parent <id>` to see the tasks and leave the
+    otherwise suggest `bd list --parent <id> --all` to see the tasks and leave the
     existing issues alone (a no is a stop, not a silent fresh epic).
   - The user explicitly asks for a second epic with the same title: continue as
     a fresh run and record the override as a warning.
