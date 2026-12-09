@@ -1,6 +1,6 @@
 # Self-test for bd:plan-to-beads-v2
 
-Written for kit revision 2026-12-09.1. If the kit shows another revision,
+Written for kit revision 2026-12-09.2. If the kit shows another revision,
 re-check the expectations below against it before trusting a failure.
 
 Open this file only when the user asks to test the skill; a normal run never
@@ -688,8 +688,7 @@ them:
    `bd show <id> --json` for each task: both `blocks` entries are there
    (criterion 6, by hand).
 5. `bd ready --json` with the unlimited form of the limit flag lists phase 1
-   and neither of the others, and `bd stats --json` shows +1 epic, +3 tasks,
-   +4 in total (criterion 7, by hand).
+   and neither of the others, and `bd stats --json` shows +4 in total (+1 epic, +3 tasks where the build prints per-type counts; on a total-only build such as the reference builds at SELFTEST.md:348-349 the +4 total alone is the pass) (criterion 7, by hand).
 
 Then clean up as below. What this cannot show is the agents' own behavior: T1's
 parse, G1, the batching, the verifiers' verdicts, and the report.

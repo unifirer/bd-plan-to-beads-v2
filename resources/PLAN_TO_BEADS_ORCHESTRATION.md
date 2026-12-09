@@ -1,6 +1,6 @@
 # Plan-to-Beads Orchestration Kit
 
-Kit revision: 2026-12-09.1
+Kit revision: 2026-12-09.2
 
 Companion of the `bd:plan-to-beads-v2` skill. It holds everything the
 coordinator copies into sub-agent prompts: the shared preamble, templates
@@ -89,7 +89,7 @@ contain it.
 | `{{IDS_JSON}}` | T5 | Ordered task ids, phase 1 first |
 | `{{FIRST_TASK_ID}}`, `{{LATER_IDS_JSON}}` | T6 | Task 1 id; ids of tasks 2..N |
 | `{{BASELINE_JSON}}` | T7 | The `stats` object from T2 |
-| `{{EXPECTED_EPICS}}`, `{{EXPECTED_TASKS}}`, `{{EXPECTED_TOTAL}}` | T7 | Open issues this run adds after T2's baseline: epics is 1 if Wave 2 created the epic this run, else 0; tasks is K, the number of T3 agents dispatched this run (one that reports `reused` because its own earlier attempt landed still counts, and G3 description-checks it on the same terms); total is their sum. Fresh run: 1, N, N+1. Resume (R5): 0, K, K |
+| `{{EXPECTED_EPICS}}`, `{{EXPECTED_TASKS}}`, `{{EXPECTED_TOTAL}}` | T7 | Open issues this run adds after T2's baseline: epics is 1 if Wave 2 created the epic this run, else 0; tasks is K, the number of new task issues this run's T3 agents added to the ledger (one that reports `reused` because its own earlier attempt landed still counts; a rerun for the same phase adds nothing; and G3 description-checks it on the same terms); total is their sum. Fresh run: 1, N, N+1. Resume (R5): 0, K, K |
 
 T2 has no placeholder of its own.
 
@@ -167,7 +167,7 @@ What follows from this:
   PowerShell 5.1), where a non-ASCII character pasted as written arrives as
   mojibake (`café` stored as `cafÃ©`, reproduced 2026-12-08). Splicing every
   non-ASCII character (step 3) keeps the literal plain ASCII, so no route can
-  garble it; ASCII text is pasted as written.
+  garble it; ASCII text is pasted as written. Values pasted into prompts as plain text rather than commands (`{{DB_ROOT}}`, `{{PHASE_TITLE}}`, `{{PLAN_PATH}}`) rely on the prompt route preserving UTF-8; if a host garbles prompt text itself, Wave 2/G3 title comparisons surface it, but a garbled `DB_ROOT` comparison can only fail safe (R10 stop), never write elsewhere.
 
 ## Plan name and title matching (T1 and gate G1)
 
@@ -276,7 +276,7 @@ if ($bad.Count) { 'SOURCE AUDIT FAILED: ' + $bad.Count + ' of ' + $seen.Count + 
 }
 ```
 
-3. `SOURCE AUDIT OK`: carry on with G1. `SOURCE AUDIT FAILED`: T1 changed text,
+3. `SOURCE AUDIT OK` (with or without a `not audited (date-like)` line): carry on with G1 and name the skipped fields in the report warnings; a date-like title or description is thereby accepted unaudited, which is the stated limit of this check. `SOURCE AUDIT FAILED`: T1 changed text,
    so R1 (send its prompt again once and audit the new manifest the same way).
    A second failure is FAILED: stop with the audit's lines, which name the
    field and the characters the plan lacks (`U+201C` is a curly double quote).
@@ -631,7 +631,7 @@ Run, in order:
    list, return FAILED with bd's error text; do not drop a status, because an
    epic in a status you skipped would go unseen.
 From that list keep only issues whose `issue_type` is epic (bd 1.3.4 prints
-`issue_type`, not `type`, in `bd list --json`). Every other issue is
+`issue_type`, not `type`, in `bd list --json`; if no issue has `issue_type` but issues have `type`, use `type` the same way). If neither field is present on any issue while the list is non-empty, end FAILED | unexpected bd list shape: <the keys you saw> and do not return an empty active_epics. Every other issue is
 dropped from your answer, because the coordinator only needs epics to detect an
 earlier import of the same plan.
 Return only:
@@ -659,9 +659,8 @@ Attempt loop (at most 3 attempts, wait 2 seconds between attempts):
      it verbatim.
   C. Take the id from stdout. If stdout has no id or the command errored, go
      back to A: the issue may exist already. One error is final: when bd says
-     it cannot find the --deps target {{EPIC_ID}}, you are in another database
-     than the coordinator's, so end with STATUS: FAILED | wrong database: epic
-     {{EPIC_ID}} not found.
+     it cannot find the --deps target {{EPIC_ID}}, end with STATUS: FAILED | epic
+     {{EPIC_ID}} not found (the receipt check in rule 2 already passed or failed on its own; the coordinator decides wrong-database vs a concurrently deleted epic from your beads_dir).
 After a successful create, copy the title exactly as stored in the output.
 Return only:
 DATA: {"beads_dir": "<the .beads folder from your bd where>", "phase": {{PHASE_N}}, "id": "<issue-id>", "reused": <true|false>, "title_as_stored": "<title verbatim>"}
@@ -721,8 +720,8 @@ Run bd ready --json with the unlimited form of the limit flag.
 Assert:
 a) {{FIRST_TASK_ID}} IS in the ready output
 b) NO id from the later task ids is in the ready output
-If a) fails and you cannot confirm the output was complete (possible
-truncation), do not conclude: return FAILED | possible truncation.
+If you cannot confirm the output was complete (possible
+truncation), do not conclude either assertion from it: return FAILED | possible truncation, whether a) failed or a later id might have been omitted from a truncated page.
 Do not list every ready id; the shared database may have hundreds.
 Return only:
 DATA: {"beads_dir": "<the .beads folder from your bd where>", "first_ready": <true|false>, "later_ready": ["<later ids that are ready>"], "run_ids_ready": ["<ready ids that are the epic or one of this run's tasks>"], "ready_total": <int>, "truncated": <true|false>}
@@ -739,8 +738,12 @@ Baseline taken before the run: {{BASELINE_JSON}}
 Run bd stats --json and compare the open counts against the baseline.
 The workspace database is SHARED: another session may add issues during the
 run. Compute the observed deltas honestly and never adjust them to fit.
-Classify: an exact match is OK; larger deltas are PARTIAL | concurrent drift
-detected; smaller or negative deltas are FAILED | missing issues.
+Classify per delta: exact is OK; larger is PARTIAL | concurrent drift
+detected; smaller or negative is FAILED | missing issues. FAILED wins over
+PARTIAL when deltas disagree. Read the per-type open counts from the same
+stats shape in both objects (an object holding per-type counts names its open
+epic and open task fields; copy those field names into your reasoning, never
+invent one).
 If the stats have no per-type breakdown (only totals, such as
 summary.open_issues), set the type deltas to null and read the total open
 count from that same field in the baseline and in the current stats.
@@ -779,8 +782,9 @@ user who asked for a self-test can give that yes before the run, for the
 `[SELFTEST]` issues alone; SELFTEST.md, Before you start). Then
 run `bd delete <id> --force` for each task and finally for the epic. Deleting an
 issue also removes its dependency links, so no `bd dep remove` is needed.
-Confirm with `bd stats --json` that totals are back at the baseline and that
-`bd show <id>` reports every id in the ledger as not found. Read the stats a
+Confirm mainly per id: `bd show <id>` reports every id in the ledger as not
+found (this is the check that matters). Read `bd stats --json` as a sanity
+check only: on a shared database a concurrent write legitimately leaves totals above the baseline, which is drift to report, not a failed cleanup. Read the stats a
 second time: if this bd build auto-imports `.beads/issues.jsonl` on read,
 deleted ids come back, so a total that climbs back
 means the export still holds them. Report that instead of claiming the

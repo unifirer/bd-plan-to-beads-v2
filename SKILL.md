@@ -35,7 +35,7 @@ plan is ignored.
 
 Before dispatching anything, **Read** the orchestration kit
 `resources/PLAN_TO_BEADS_ORCHESTRATION.md` and confirm it is the right copy.
-This SKILL.md expects **kit revision 2026-12-09.1**; the kit states its own on
+This SKILL.md expects **kit revision 2026-12-09.2**; the kit states its own on
 a `Kit revision:` line at the top. Compare the two as plain text: a revision
 that only looks newer is as wrong as an older one.
 
@@ -81,7 +81,7 @@ Send at most 3 Task calls (the host's sub-agent tool, whatever it is named) per 
 Every agent that runs bd (T2 to T7) returns the `.beads` folder its own
 `bd where` printed as `beads_dir`. Check it the moment a result arrives,
 whatever its STATUS says and before anything else in it is used (kit,
-Receipts): a missing one is R1, and one whose parent is not `DB_ROOT` is R10
+Receipts): on an OK or PARTIAL result a missing one is R1 (a T2 whose baseline proves another database is R10 first), and one whose parent is not `DB_ROOT` is R10
 even on `STATUS: OK`. Agents compare it with `DB_ROOT` themselves, but one
 skipped that on 2026-12-02 and said OK; the receipt makes the check yours.
 
@@ -144,7 +144,7 @@ Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the works
       machine with two builds returns several entries, and the `Source` of the
       whole list is an array, not a path. If the list is empty, stop and say
       that no `bd` executable is on PATH. Otherwise keep the `Source` of the
-      **first entry** only, the one a bare `bd` runs, as `BD_PATH`; its
+      **first entry** only, i.e. `(@(Get-Command bd -CommandType Application -ErrorAction SilentlyContinue)[0].Source)`, the one a bare `bd` runs, as `BD_PATH`; its
       PowerShell value (kit, PowerShell literals) is `BD_PATH_PS`. If the list
       has more than one entry, name them all in the warnings: two builds on one
       PATH is how a run ends up half on the wrong one.
@@ -191,7 +191,7 @@ Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the works
 
    Every later wave needs a working database, and failing now is cheaper than
    failing after T1 has run. An `auto-imported ... issues.jsonl` line means
-   export on read: report it and stop and ask before rewriting config or deleting the JSONL (user-consent rule). Second stats read at cleanup.
+   export on read: report it and stop and ask before rewriting config or deleting the JSONL (user-consent rule); if the user says no to both, stop the run here and say so (do not proceed past a known resurrecting export). Read `$env:BEADS_DIR` (step 4) before the step-3 stats read so a pinned database is named before any read touches it. Second stats read at cleanup.
 4. **Database ownership.** A `bd stats --json` response proves little: bd
    finds a database by walking up from `WORKSPACE`, so it can answer from the
    user-level `.beads` in the home folder, and the epic and every task would
@@ -326,7 +326,7 @@ with the plain text you built them from (the description field is
 literal was built wrongly or the text was garbled on its way to bd, and every
 creator's literal comes from the same builder, so stop with a failure report
 (R8) before dispatching any. If the command fails, do not blindly retry: the
-epic may exist even though the reply was lost. List the epics in T2's `bd list` call (closed ones included), and if a non-closed one matches the plan title (G1 matching), take its id.
+epic may exist even though the reply was lost. Re-run T2's `bd list` call now (closed ones included; T2's own list predates the epic and cannot contain it), and if a non-closed one matches the plan title (G1 matching), take its id.
 Otherwise retry once, and after a second failure stop with a failure report.
 
 ## Wave 3 and gate G3
@@ -344,7 +344,7 @@ dispatch only the phases that have no child yet.
 G3 compares against the database, not just agent output, because parallel Task
 results can arrive offset or misattributed:
 
-1. List the epic's children with `bd list --parent <epic-id> --json --limit 0 --all`.
+1. List the epic's children with `bd list --parent <epic-id> --json --limit 0 --all` (if bd rejects either flag here, look up its unlimited/closed-including form with `bd list --help` as preamble rule 4 does for agents, and stop if none exists).
    Do not use `bd show` for this: its output has no children list, so the epic
    would look empty. bd may print a notice before or after that JSON, so read
    the value that starts at the first `[` or `{` and ignore every other line.
@@ -363,7 +363,7 @@ results can arrive offset or misattributed:
    output has either field, say in the warnings that descriptions were not
    checked and compare nothing: bd omits an empty description entirely, so an
    absent field on every child proves nothing about any one child. Otherwise,
-   for each child whose phase this run dispatched (reported `reused: false`, or `reused: true` on a fresh run where its own earlier attempt landed; on an R5 resume, `reused: true` children pre-existed and are not checked), the description in the same list output must equal the manifest description, and an absent field on a child whose manifest description is empty matches.
+   for each child whose phase this run dispatched (reported `reused: false`, or `reused: true` where its own earlier attempt in this run landed, on a fresh run or a resume; on an R5 resume only, `reused: true` children whose phases this run did not dispatch pre-existed and are not checked), the description in the same list output must equal the manifest description, and an absent field on a child whose manifest description is empty matches.
    Nothing else reads a description back, so a garbled one (mojibake, a dropped
    quote) shows only here. A difference is a warning, not a stop: the graph is
    right and nothing depends on a description. Name the phase and both texts,
@@ -391,15 +391,15 @@ Dispatch T5, T6, and T7 in one message. Each gets only its own inputs:
 T7 measures the change since T2's baseline, so the expected numbers cover only
 what this run created after it: `EXPECTED_EPICS` is 1 if Wave 2 created the epic
 in this run and 0 if you reused one (R5), `EXPECTED_TASKS` is K, the number of
-creators you dispatched this run (a creator that reports `reused` because its
-own earlier attempt landed still counts), and `EXPECTED_TOTAL` is their sum.
+new task issues this run's creators added to the ledger (a creator that reports `reused` because its
+own earlier attempt landed still counts; an R2/R1 rerun of a creator for the same phase adds nothing), and `EXPECTED_TOTAL` is their sum.
 That is 1, N, N+1 for a fresh run and 0, K, K for a resume, whose baseline
 already contains the earlier work. Work the numbers out from the epic and the
 creators rather than from which case you believe you are in: a fresh run told
 0, N, N reports drift that is really its own epic.
 
-T5 is the authority on graph shape. T7 compares counts and is advisory under a
-shared database, which is why G3 and T5 catch duplicates before T7 could
+T5 is the authority on graph shape. T7 compares counts; its PARTIAL (drift) is advisory under a
+shared database, but a T7 FAILED fails the run under Aggregation like any other FAILED, which is why G3 and T5 catch duplicates before T7 could
 mistake them for drift. Some bd builds report only an open total, with no
 per-type counts; T7 then judges the change in that total since the baseline
 against `EXPECTED_TOTAL` (never the total itself, which also counts the issues

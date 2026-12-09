@@ -155,7 +155,7 @@ const fills = [
   ['T7', bullet(skill, '- T7:'), placeholdersOf('T7')],
 ];
 for (const [id, text, expected] of fills) {
-  if (!text) { warn(`SKILL.md names the placeholders for ${id}`, 'could not find the sentence or bullet'); continue; }
+  if (!text) { check(`SKILL.md names the placeholders for ${id}`, false, 'could not find the sentence or bullet (extraction must not pass vacuously)'); continue; }
   const named = namesIn(text);
   check(`SKILL.md names exactly the placeholders ${id}'s prompt needs`,
     list(named) === list(expected), `SKILL.md: ${list(named)}; kit: ${list(expected)}`);
@@ -208,7 +208,7 @@ check('SKILL.md gives the coordinator the Preamble\'s three shell lines (UTF-8, 
 // Get-Command lists every bd on PATH, so a machine with two builds returns an array: BD_PATH has to be the first entry.
 const placeholderRow = (sections.get('Placeholders') ?? []).find((l) => l.startsWith('| `{{BD_PATH_PS}}`')) ?? '';
 check('SKILL.md and the kit take the first Get-Command match as BD_PATH, never the whole list',
-  /@\(Get-Command bd -CommandType Application/.test(skill) && /first entry/.test(skillFlat) && /first entry/.test(placeholderRow),
+  /@\(Get-Command bd -CommandType Application/.test(skill) && /first entry/.test(skillFlat) && /first entry/.test(placeholderRow) && /\[0\]\.Source/.test(skill),
   'SKILL.md needs `@(Get-Command bd -CommandType Application ...)` and "first entry", and the {{BD_PATH_PS}} row needs "first entry"');
 
 // --- 4. References to rules, templates, and kit sections.
@@ -217,7 +217,7 @@ const definedT = new Set([...kit.matchAll(/^## T(\d) - /gm)].map((m) => m[1]));
 check('the kit defines recovery rules R1..Rn without gaps',
   definedR.size > 0 && [...definedR].every((n, i) => Number(n) === i + 1), list(definedR));
 const headerR = kit.match(/recovery rules R1-R(\d+)/)?.[1];
-if (!headerR) warn('the kit header names the number of recovery rules', 'found no "recovery rules R1-Rn" phrase');
+if (!headerR) check('the kit header names the number of recovery rules', false, 'found no "recovery rules R1-Rn" phrase (extraction must not pass vacuously)');
 else check('the kit header names the same number of recovery rules as the kit defines',
   Number(headerR) === definedR.size, `header says R1-R${headerR}; the kit defines ${definedR.size}`);
 const dangling = [];
@@ -259,7 +259,7 @@ for (const m of selftest.matchAll(/(\d+) agents \(([\d +]+?)[,)]/g)) {
   const sum = m[2].split('+').map((s) => Number(s.trim())).reduce((a, b) => a + b, 0);
   if (sum !== Number(m[1])) wrong.push(`${m[1]} agents but ${m[2].trim()} = ${sum}`);
 }
-if (seen === 0) warn('SELFTEST agent totals add up', 'found no "<n> agents (a + b + c)" expressions');
+if (seen === 0) check('SELFTEST agent totals add up', false, 'found no "<n> agents (a + b + c)" expressions (extraction must not pass vacuously)');
 else check('SELFTEST agent totals add up', wrong.length === 0, wrong.join('; '));
 check('SKILL.md gives the agent total for N phases and for N = 1', skill.includes('2 + N + 1 + 3') && skill.includes('2 + N + 3'));
 
@@ -296,7 +296,7 @@ for (const line of sections.get('PowerShell literals (coordinator side)') ?? [])
   const [text, value] = tableCells(line).map(unwrap);
   if (text !== null && value !== null) kitRows.push([text, value]);
 }
-if (kitRows.length === 0) warn('the kit\'s PowerShell-literal examples follow its rules', 'found no example rows');
+if (kitRows.length === 0) check('the kit\'s PowerShell-literal examples follow its rules', false, 'found no example rows (extraction must not pass vacuously)');
 else {
   const bad = kitRows.filter(([text, value]) => psLiteral(text) !== value)
     .map(([text, value]) => `${text}: kit says ${value}, rules give ${psLiteral(text)}`);
@@ -305,7 +305,7 @@ else {
 
 const phaseRows = [...selftest.matchAll(/^\| (\d+) \| (.+?) \| (.+?) \|$/gm)].map((m) => ({ n: m[1], title: m[2], description: m[3] }));
 const pasted = new Map([...selftest.matchAll(/^Phase (\d+) : (.+)\n\s+-d (.+)$/gm)].map((m) => [m[1], { title: m[2], description: m[3] }]));
-if (phaseRows.length === 0 || pasted.size === 0) warn('SELFTEST\'s phase values follow the literal rules', 'found no phase table or no "Phase n :" lines');
+if (phaseRows.length === 0 || pasted.size === 0) check('SELFTEST\'s phase values follow the literal rules', false, 'found no phase table or no "Phase n :" lines (extraction must not pass vacuously)');
 else {
   const bad = [];
   for (const p of phaseRows) {
@@ -321,7 +321,7 @@ const planName = selftest.match(/Plan name: `([^`]+)`/)?.[1];
 const planSummary = selftest.match(/^Summary: `([^`]+)`/m)?.[1];
 const planFiles = selftest.match(/^Files: (`[^`]+`(?:, `[^`]+`)*)\./m)?.[1]?.split(', ').map((f) => f.slice(1, -1));
 const epicLine = selftest.match(/^Epic\s*: (.+)$/m)?.[1];
-if (![planName, planSummary, planFiles, epicLine].every(Boolean)) warn('SELFTEST\'s epic command follows the literal rules', 'could not find the plan name, summary, files, or Epic line');
+if (![planName, planSummary, planFiles, epicLine].every(Boolean)) check('SELFTEST\'s epic command follows the literal rules', false, 'could not find the plan name, summary, files, or Epic line (extraction must not pass vacuously)');
 else {
   const expected = `bd create --title ${psLiteral(planName)} -t epic -p 1 -d ${psLiteral(`${planSummary} Files: ${planFiles.join(', ')}`)} --json`;
   check('SELFTEST\'s epic command is what the rules give for its plan', epicLine === expected, `SELFTEST: ${epicLine}; rules give: ${expected}`);
@@ -335,7 +335,7 @@ check('no prompt hides an unfilled <value> inside a quoted literal', hidden.leng
 // --- 9. SELFTEST names the folder this script lives in.
 const here = relative(root, fileURLToPath(import.meta.url)).split(sep).join('/');
 const named = selftest.match(/`node ([\w./-]*check-kit\.mjs)`/)?.[1];
-if (!named) warn('SELFTEST.md names where check-kit.mjs lives', 'found no `node .../check-kit.mjs` command');
+if (!named) check('SELFTEST.md names where check-kit.mjs lives', false, 'found no `node .../check-kit.mjs` command (extraction must not pass vacuously)');
 else check('SELFTEST.md names the folder this script lives in', named === here, `SELFTEST.md says ${named}; the script is at ${here}`);
 
 // --- 10. Receipts, the source audit, and the T1 wording that goes with them.
@@ -357,8 +357,8 @@ check('Receipts routes a receiptless T2 with a foreign baseline to R10, checked 
   /baseline catch is checked\s+first/.test(kit) && /is R10, checked before this rule/.test(r1Text));
 check('the literals section says why no literal contains a double quote (sanitizing replaced it)',
   /Sanitizing already replaced every/.test(kit) && /no literal built from sanitized text contains one/.test(kit));
-check('T3 ends FAILED | wrong database when bd cannot find its epic (a creator in another database)',
-  /wrong database: epic \{\{EPIC_ID\}\} not found/.test((prompts.get('T3') ?? '').replace(/\s+/g, ' ')));
+check('T3 ends FAILED with epic-not-found when bd cannot find its epic (coordinator decides wrong-database vs deleted epic)',
+  /epic \{\{EPIC_ID\}\} not found/.test((prompts.get('T3') ?? '').replace(/\s+/g, ' ')) && /wrong database/.test(r10Text));
 check('the Preamble routes a bd where that itself cannot run to could not select bd, not wrong database',
   /bd where` itself cannot run/.test(prompts.get('Preamble') ?? '')
   && !/or `bd where` fails in\s+any other way or prints no path, run no other bd command and end with\s+STATUS: FAILED \| wrong database/.test((prompts.get('Preamble') ?? '').replace(/\s+/g, ' ')));
@@ -436,7 +436,7 @@ for (const line of sections.get('Plan name and title matching (T1 and gate G1)')
   const [heading, name] = tableCells(line).map(unwrap);
   if (heading !== null && name !== null) nameRows.push([heading, name]);
 }
-if (nameRows.length === 0) warn('the kit\'s plan-name examples follow its rule', 'found no example rows');
+if (nameRows.length === 0) check('the kit\'s plan-name examples follow its rule', false, 'found no example rows (extraction must not pass vacuously)');
 else {
   const bad = nameRows.filter(([heading, name]) => planNameOf(heading) !== name)
     .map(([heading, name]) => `${heading}: kit says ${name}, the rule gives ${planNameOf(heading)}`);
@@ -489,29 +489,59 @@ check('every children listing passes --all so closed children are visible to G3,
   // are exempt: they describe output shape, they do not feed a resume decision.
   const listingRe = /bd list --parent[^\n`]*--json[^\n`]*/g;
   const badListings = [];
+  let foundListings = 0;
   for (const [name, text] of [['SKILL.md', skill], ['kit', kit], ['SELFTEST.md', selftest]]) {
     for (const m of text.matchAll(listingRe)) {
+      foundListings++;
       if (!m[0].includes('--all')) badListings.push(`${name}: ${m[0].trim()}`);
     }
   }
   check('every --json children listing passes --all (F7 invariant, all sites)',
-    badListings.length === 0, badListings.join('; '));
+    badListings.length === 0 && foundListings > 0, badListings.join('; '));
 }
 {
   const statusRe = /bd list --status[^\n`]*--json[^\n`]*/g;
   const badStatus = [];
+  let foundStatus = 0;
   for (const [name, text] of [['SKILL.md', skill], ['kit', kit], ['SELFTEST.md', selftest]]) {
     for (const m of text.matchAll(statusRe)) {
+      foundStatus++;
       if (!m[0].includes('closed') || !m[0].includes('--all')) badStatus.push(`${name}: ${m[0].trim()}`);
     }
   }
   check('every --json status listing includes closed and passes --all (T2 sees a prior completed import)',
-    badStatus.length === 0 && kit.includes('every status, closed included'), badStatus.join('; '));
+    badStatus.length === 0 && foundStatus > 0 && kit.includes('every status, closed included'), badStatus.join('; '));
 }
 check('G1 stops only on a non-closed match and warns on a closed prior import',
   skillFlat.includes('must contain no non-closed epic') && skillFlat.includes('prior completed import') && skillFlat.includes('name it in Warnings'));
-check('G3 description-checks a fresh-run reused:true child but not R5 pre-existing ones',
-  skillFlat.includes('whose phase this run dispatched') && skillFlat.includes('on a fresh run where its own earlier attempt landed') && kit.includes('G3 description-checks it on the same terms') && !skill.includes('(its creator reported `reused: false`)'));
+check('G3 description-checks every child this run dispatched, including resume reused:true, but not R5 pre-existing ones',
+  skillFlat.includes('whose phase this run dispatched') && skillFlat.includes('where its own earlier attempt in this run landed') && skillFlat.includes('on a fresh run or a resume') && skillFlat.includes('whose phases this run did not dispatch') && kit.includes('G3 description-checks it on the same terms') && !skill.includes('(its creator reported `reused: false`)'));
+check('EXPECTED_TASKS counts new ledger issues, not dispatched creators',
+  !skill.includes('number of creators you dispatched') && skillFlat.includes('number of new task issues this run') && kit.includes('number of new task issues this run'));
+check('Wave 2 lost-reply recovery re-runs the list, it does not reuse the stale T2 list',
+  skillFlat.includes('predates the epic and cannot contain it') && !skillFlat.includes('List the epics in T2'));
+check('SKILL.md scopes the missing-receipt R1 to OK or PARTIAL results',
+  skillFlat.includes('on an OK or PARTIAL result a missing one is R1') && skillFlat.includes('is R10 first'));
+check('T2 accepts type when issue_type is absent and fails closed on an unknown shape',
+  (prompts.get('T2') ?? '').includes('unexpected bd list shape') && (prompts.get('T2') ?? '').includes('`type` the same way'));
+check('T6 does not conclude either assertion from a possibly truncated ready page',
+  (prompts.get('T6') ?? '').includes('do not conclude either assertion') && !(prompts.get('T6') ?? '').includes('If a) fails and you cannot confirm'));
+check('T7 lets FAILED win over PARTIAL when per-type deltas disagree',
+  (prompts.get('T7') ?? '').replace(/\s+/g, ' ').includes('FAILED wins over PARTIAL'));
+check('G3 listing tells the coordinator what to do if bd rejects the limit flags',
+  skillFlat.includes('bd list --help'));
+check('Wave 0 names the auto-import halt branch and reads BEADS_DIR before the stats read',
+  skillFlat.includes('stop the run here') && skillFlat.includes('before the step-3 stats read'));
+check('SELFTEST manual stats step passes on total-only builds',
+  selftest.includes('total-only build such as the reference builds'));
+check('cleanup confirmation is per-id and drift-aware',
+  kit.includes('concurrent write legitimately leaves totals above the baseline'));
+check('source audit date-like skips are named in report warnings',
+  kit.includes('name the skipped fields in the report warnings'));
+check('T7 FAILED is not advisory under Aggregation',
+  skillFlat.includes('but a T7 FAILED fails the run'));
+check('plain prompt carriers state their UTF-8 prompt-route assumption',
+  kit.includes('rely on the prompt route preserving UTF-8'));
 
 // --- 14. The literal rule on tricky text: an independent reader of the produced literal has to get the text back.
 const readLiteral = (literal) => {
@@ -559,7 +589,7 @@ check('the literal rule gives back the original text for apostrophes, curly quot
 const baselineData = selftest.match(/^DATA: (\{.*\})$/m)?.[1];
 let baselineManifest = null;
 try { baselineManifest = baselineData ? JSON.parse(baselineData) : null; } catch { baselineManifest = null; }
-if (!baselineManifest) warn('SELFTEST\'s baseline DATA line matches its plan table', 'found no valid "DATA: {...}" line');
+if (!baselineManifest) check('SELFTEST\'s baseline DATA line matches its plan table', false, 'found no valid "DATA: {...}" line (extraction must not pass vacuously)');
 else {
   const bad = [];
   if (baselineManifest.title !== planName) bad.push('title');
