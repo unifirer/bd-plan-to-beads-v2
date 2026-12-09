@@ -1,0 +1,315 @@
+[workspace]
+provider = "jcode-muse-med"
+
+[providers]
+# --- Intelligence tiers (meta/muse-ember-1.1:free on openrouter-free) ---
+# Carrier: provider args_append -> gc-jcode shim -> jcode repl
+# --provider-profile ember-gc-<tier>. Effort: high=max, med=max, low=medium.
+
+[providers.jcode-muse-high]
+base = "builtin:claude"
+command = "/tmp/bdplan-rig/scripts/gc-jcode.sh"
+args_append = ["run", "--provider-profile", "ember-gc-high", "-m", "meta/muse-ember-1.1:free"]
+
+[providers.jcode-muse-med]
+base = "builtin:claude"
+command = "/tmp/bdplan-rig/scripts/gc-jcode.sh"
+args_append = ["run", "--provider-profile", "ember-gc-med", "-m", "meta/muse-ember-1.1:free"]
+
+[providers.jcode-muse-low]
+base = "builtin:claude"
+command = "/tmp/bdplan-rig/scripts/gc-jcode.sh"
+args_append = ["run", "--provider-profile", "ember-gc-low", "-m", "meta/muse-ember-1.1:free"]
+
+[providers.gc-high]
+base = "builtin:claude"
+args_append = ["run", "--provider-profile", "ember-gc-high", "-m", "meta/muse-ember-1.1:free"]
+
+[agent_defaults]
+provider = "jcode-muse-med"
+
+[defaults]
+[defaults.rig]
+[defaults.rig.imports]
+[defaults.rig.imports.gc]
+source = "https://github.com/gastownhall/gascity-packs/tree/main/gascity/roles"
+version = "sha:5bf643ca55bd20f080994cc31414ee4596015a0c"
+
+[[rigs]]
+name = "bdplan"
+prefix = "bdplanrig"
+default_branch = "main"
+[rigs.imports]
+[rigs.imports.gc]
+source = "https://github.com/gastownhall/gascity-packs/tree/main/gascity/roles"
+version = "sha:5bf643ca55bd20f080994cc31414ee4596015a0c"
+
+# --- Compound-engineering pack agents (rig = "bdplan"): ember tiers ---
+# meta/muse-ember-1.1:free on every tier. Effort via jcode profiles
+# ember-gc-high/max, ember-gc-med/max, ember-gc-low/medium
+# (C:/Users/yuni/.jcode/config.toml). Tiers per gascity-model-tiers skill
+# heuristic; canonical 28-agent map from the template city.
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-adversarial-reviewer"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-agent-native-reviewer"
+provider = "jcode-muse-low"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-api-contract-reviewer"
+provider = "jcode-muse-low"
+
+# Intelligence requirement: high (open-ended/synthesis/sole-producer)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-architecture-strategist"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: high (open-ended/synthesis/sole-producer)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-brainstorm"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-code-review-selector"
+provider = "jcode-muse-low"
+
+# Intelligence requirement: high (open-ended/synthesis/sole-producer)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-code-review-synthesizer"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-coherence-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: high (open-ended/synthesis/sole-producer)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-compound"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-correctness-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-data-migration-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: low (bounded selection/verification)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-deployment-verification-agent"
+provider = "jcode-muse-low"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-feasibility-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-julik-frontend-races-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: low (bounded selection/verification)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-learnings-researcher"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-maintainability-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-performance-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: high (open-ended/synthesis/sole-producer)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-plan"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: high (open-ended/synthesis/sole-producer)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-plan-review-synthesizer"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: low (bounded selection/verification)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-pr-comment-resolver"
+provider = "jcode-muse-low"
+
+# Intelligence requirement: low (bounded selection/verification)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-previous-comments-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-project-standards-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-reliability-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: high (open-ended/synthesis/sole-producer)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-scope-guardian-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-security-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-swift-ios-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: med (scoped checklist review/impl)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-testing-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: high (open-ended/synthesis/sole-producer)
+[[patches.agent]]
+rig = "bdplan"
+name = "ce-work"
+provider = "jcode-muse-high"
+
+# --- gc roles pack agents (rig = "bdplan"): ember tiers ---
+# Intelligence requirement: high
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.design-author"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: med
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.design-implementation-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: med
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.design-test-risk-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: med
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.feature-refiner"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: high
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.gap-analyst"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: med
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.implementation-reviewer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: med
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.implementation-worker"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: low
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.issue-triager"
+provider = "jcode-muse-low"
+
+# Intelligence requirement: low
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.publisher"
+provider = "jcode-muse-low"
+
+# Intelligence requirement: med
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.quality-judge"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: high
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.requirements-planner"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: high
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.review-synthesizer"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: high
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.run-operator"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: med
+[[patches.agent]]
+rig = "bdplan"
+name = "gc.task-decomposer"
+provider = "jcode-muse-med"
+
+# Intelligence requirement: high (city mayor: routing judgment, cross-context)
+[[patches.agent]]
+name = "mayor"
+provider = "jcode-muse-high"
+
+# Intelligence requirement: low (Dolt maintenance patrol loop)
+[[patches.agent]]
+name = "dog"
+provider = "jcode-muse-low"
+
+
