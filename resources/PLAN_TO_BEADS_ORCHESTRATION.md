@@ -1,6 +1,6 @@
 # Plan-to-Beads Orchestration Kit
 
-Kit revision: 2026-12-09.2
+Kit revision: 2026-12-09.3
 
 Companion of the `bd:plan-to-beads-v2` skill. It holds everything the
 coordinator copies into sub-agent prompts: the shared preamble, templates
@@ -480,10 +480,15 @@ it exactly.
    not recognized, a missing-library or relocation error, an exit with no
    path printed), run no other bd command and end with
    STATUS: FAILED | could not select bd: <the error>. Otherwise take the
-   `.beads` folder it reports: the first line that is a path, or the `path`
-   field of `bd where --json`. Never the first line outright, which can be a
+   `.beads` folder it reports: prefer `bd where --json` and its `path`
+   field; plain `bd where` is the fallback, from the first line that is a
+   path (a line holding only a path: no spaces, no `Warning:` prefix).
+   Never the first line outright, which can be a
    schema-skew `Warning:` instead. The coordinator compares that folder with
-   its own `bd where`; a warning line is not a path. That folder's parent has
+   its own `bd where`; a warning line is not a path. A `BEADS_DIR`
+   environment pin makes `bd where` answer the pinned folder from every
+   directory (SKILL.md, Wave 0 step 4): a receipt that matches DB_ROOT only
+   through that pin still carries the pinned folder, and R10 judges it. That folder's parent has
    to equal {{DB_ROOT}}, ignoring letter case, slash direction, and a
    trailing separator. If it does not, end with STATUS: FAILED | wrong
    database: <the path bd reported>. (A `bd where` that prints no path at all
@@ -584,8 +589,9 @@ Extract:
 - files: file names only, never a heading's text and never the label 'Files:'.
   One array entry per list item under any heading that contains 'Files' (a
   phase heading, see phases below, is not one), including a code fence
-  directly under that heading, plus the values of an inline paragraph of the
-  form `Files: a, b, c` split on commas. List each entry once, in document
+  directly under that heading (one entry per non-blank fence line, trimmed),
+  plus the values of an inline paragraph of the
+  form `Files: a, b, c` split on commas (each value trimmed). List each entry once, in document
   order. Else an empty array. A code fence anywhere else in the plan is not a
   file list.
 - phases: every heading (level 2 to 4) whose text starts with 'Phase N' (N an
@@ -596,8 +602,9 @@ Extract:
   the 'Phase N' (or 'N.') prefix removed, together with any separator right
   after it: colon, full-width colon, hyphen, en or em dash, period, closing
   parenthesis, and spaces>, "description": <the first block of consecutive
-  non-blank lines under the heading that is not itself a heading or a code
-  fence, lines joined with single spaces; empty string if there is none>}.
+  non-blank lines under the heading that is not itself a heading, a code
+  fence, or a line starting with 'Files:', lines joined with single spaces;
+  empty string if there is none>}.
   Keep the keys exactly n, title, description, in that order.
 Permitted changes to rule 3 of the preamble: reducing the title to the plan
 name, removing the phase prefix, joining a description's lines with single
@@ -651,7 +658,9 @@ duplicates. Check for an existing child before EVERY attempt.
 Attempt loop (at most 3 attempts, wait 2 seconds between attempts):
   A. Existence check: list the children of {{EPIC_ID}} (preamble rule 5). If a
      child's title equals the exact text above, do NOT create. Return its id
-     with "reused": true and STATUS: OK.
+     with "reused": true and STATUS: OK. If you cannot confirm that listing
+     was complete (preamble rule 4), do not create from an incomplete check:
+     return FAILED | possible truncation with "truncated": true in DATA.
   B. Create:
      bd create --title {{PHASE_TITLE_PS}} -t task -p 2 {{DESCRIPTION_ARGS}} --deps parent-child:{{EPIC_ID}} --json
      The title goes through `--title`, never as a bare positional: a title
@@ -663,7 +672,7 @@ Attempt loop (at most 3 attempts, wait 2 seconds between attempts):
      {{EPIC_ID}} not found (the receipt check in rule 2 already passed or failed on its own; the coordinator decides wrong-database vs a concurrently deleted epic from your beads_dir).
 After a successful create, copy the title exactly as stored in the output.
 Return only:
-DATA: {"beads_dir": "<the .beads folder from your bd where>", "phase": {{PHASE_N}}, "id": "<issue-id>", "reused": <true|false>, "title_as_stored": "<title verbatim>"}
+DATA: {"beads_dir": "<the .beads folder from your bd where>", "phase": {{PHASE_N}}, "id": "<issue-id>", "reused": <true|false>, "title_as_stored": "<title verbatim>", "truncated": <true|false>}
 STATUS: OK, or FAILED | <reason> after the third attempt
 ```
 
@@ -699,9 +708,11 @@ c) there is no other blocks edge between two tasks of this list (no skip
    links, no cycles)
 d) the last task has no dependents among the tasks of this list: no entry in
    another task's dependencies has the last task's id
-Also count the children of {{EPIC_ID}} (preamble rule 5).
+Also count the children of {{EPIC_ID}} (preamble rule 5). If you cannot
+confirm that count listing was complete, set "truncated": true in DATA and
+end FAILED | possible truncation rather than asserting a child count.
 Return only:
-DATA: {"beads_dir": "<the .beads folder from your bd where>", "children": <count>, "violations": ["<id>: <violation>"]}
+DATA: {"beads_dir": "<the .beads folder from your bd where>", "children": <count>, "violations": ["<id>: <violation>"], "truncated": <true|false>}
 STATUS: OK if violations is empty and children equals {{PHASE_COUNT}};
         FAILED | <first violation> if there is one;
         FAILED | child count <children> is not {{PHASE_COUNT}} otherwise
@@ -743,7 +754,11 @@ detected; smaller or negative is FAILED | missing issues. FAILED wins over
 PARTIAL when deltas disagree. Read the per-type open counts from the same
 stats shape in both objects (an object holding per-type counts names its open
 epic and open task fields; copy those field names into your reasoning, never
-invent one).
+invent one). If the two objects have different shapes, judge the total
+change alone (the total-only branch below) and set the type deltas to null;
+never compute a type delta across two different shapes. A per-type object
+that lacks a total open field computes open_total_delta as the sum of its
+open per-type counts, and its judging uses that same total-only judgment.
 If the stats have no per-type breakdown (only totals, such as
 summary.open_issues), set the type deltas to null and read the total open
 count from that same field in the baseline and in the current stats.
@@ -808,10 +823,14 @@ folder included.
 - **R2 (creator failed permanently):** the coordinator reruns T3 serially for
   the missing phases only, then re-runs G3. T3 is idempotent, so this is safe
   even if the earlier attempt actually succeeded. A creator whose reason is one
-  of R10's did not fail at creating anything: apply R10, not R2.
+  of R10's did not fail at creating anything: apply R10, not R2. A creator
+  that ends FAILED | epic <id> not found is neither: do not rerun it against
+  a missing epic; stop and report that the epic could not be found, with
+  DB_ROOT, the creator's beads_dir, and the ledger (SKILL.md, Wave 3).
+  Only a resume (R5) once the cause is fixed finishes the import.
 - **R3 (linker partial or failed):** rerun T4 once with the same `PAIRS_JSON`;
-  existing edges are no-ops. A second PARTIAL or FAILED, or a FAILED whose
-  reason is a host refusal (R9) or one of R10's, stops the run (R8) instead of going on to
+  existing edges are no-ops. Skip that rerun when the first failure's reason
+  is a host refusal (R9) or one of R10's. A second PARTIAL or FAILED stops the run (R8) instead of going on to
   Wave 5, and the coordinator never adds the links itself. The tasks exist
   without some or all of their links, and R5 finishes the chain once the cause
   is fixed.

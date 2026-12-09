@@ -1,6 +1,6 @@
 # Self-test for bd:plan-to-beads-v2
 
-Written for kit revision 2026-12-09.2. If the kit shows another revision,
+Written for kit revision 2026-12-09.3. If the kit shows another revision,
 re-check the expectations below against it before trusting a failure.
 
 Open this file only when the user asks to test the skill; a normal run never
@@ -52,9 +52,13 @@ Windows PowerShell 5.1, whose native-argument wrapping stays an explicit gap.
 - **Snapshot any database above the test folder.** If a `.beads` exists in an
   ancestor of the test folder (the home folder's, typically), run
   `bd stats --json` from outside the test folder and keep the output, then run
-  it again after the cleanup: the counts must match. A write that went to the
-  wrong database (the defect behind the Preamble's `Set-Location` line and
-  database check) shows up nowhere else.
+  it again after the cleanup: counts at or above the snapshot, with every
+  removed ledger id gone, pass; a count below the snapshot or a removed id
+  still present fails. On a shared database other sessions legitimately
+  move the totals in between, so equal counts are the isolated-workspace
+  expectation, not a requirement there (kit, Cleanup recipe). A write that
+  went to the wrong database (the defect behind the Preamble's
+  `Set-Location` line and database check) shows up nowhere else.
 - To test against the project itself, start the session in that repository
   instead. Wave 0 checks `bd where` and stops on a database that is not the
   workspace's own (see the variants), and the cleanup below removes the issues.
@@ -697,9 +701,14 @@ parse, G1, the batching, the verifiers' verdicts, and the report.
 
 Follow the kit's cleanup recipe: show the ledger ids and titles, wait for a
 yes (or use the one given up front, see Before you start), delete the tasks and
-then the epic, and confirm with `bd stats --json` that the totals are back at
-the baseline, and, if you took a snapshot of another database (Before you
-start), that its stats equal it. Read the stats a second time: if this bd
+then the epic, and confirm mainly per id: `bd show <id>` reports every ledger
+id as not found. Read `bd stats --json` as a sanity check only: on an isolated
+workspace totals return to the baseline, but on a shared database a concurrent
+write legitimately leaves totals above the baseline, which is drift to report,
+not a failed cleanup (kit, Cleanup recipe). If you took a snapshot of another
+database (Before you start), apply the same rule there: every removed id gone
+and counts at or above the snapshot pass; equal counts are expected only in an
+isolated workspace. Read the stats a second time: if this bd
 build auto-imports `.beads/issues.jsonl` on read, deleted ids return, so a total
 that climbs back is that re-import, not a failed delete. Then delete
 `plans/selftest.md`, or the whole

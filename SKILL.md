@@ -35,7 +35,7 @@ plan is ignored.
 
 Before dispatching anything, **Read** the orchestration kit
 `resources/PLAN_TO_BEADS_ORCHESTRATION.md` and confirm it is the right copy.
-This SKILL.md expects **kit revision 2026-12-09.2**; the kit states its own on
+This SKILL.md expects **kit revision 2026-12-09.3**; the kit states its own on
 a `Kit revision:` line at the top. Compare the two as plain text: a revision
 that only looks newer is as wrong as an older one.
 
@@ -103,7 +103,7 @@ Agent total for an N-phase plan: `2 + N + 1 + 3` (`2 + N + 3` when N = 1), plus
 any retries.
 
 <HARD-GATE>
-Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the workspace's own, or the user has named it. Do not enter Wave 2 until G1 passes. Do not enter Wave 4 until G3 passes. Do not enter Wave 5 until T4 has returned OK (or N = 1). Do not print the final summary until all three Wave-5 verdicts have arrived. There is no bypass.
+Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the workspace's own, or the user has named it. Do not enter Wave 2 until G1 passes. Do not enter Wave 4 until G3 passes. Do not enter Wave 5 until T4 has returned OK (or N = 1). Do not print the final summary until all three Wave-5 verdicts have arrived (an R6 inline read-only substitute, reported as a recovery, counts as arrived). There is no bypass.
 </HARD-GATE>
 
 ## Wave 0: preflight
@@ -189,9 +189,8 @@ Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the works
       server, pass it on and wait for the user instead of running it: it
       changes their environment, and the run restarts from Wave 0 afterwards.
 
-   Every later wave needs a working database, and failing now is cheaper than
-   failing after T1 has run. An `auto-imported ... issues.jsonl` line means
-   export on read: report it and stop and ask before rewriting config or deleting the JSONL (user-consent rule); if the user says no to both, stop the run here and say so (do not proceed past a known resurrecting export). Read `$env:BEADS_DIR` (step 4) before the step-3 stats read so a pinned database is named before any read touches it. Second stats read at cleanup.
+   Every later wave needs a working database, and failing now is cheaper than failing after T1 has run. Read `$env:BEADS_DIR` (step 4) here, before the step-3 `bd stats --json` read in sub-step 2, so a pinned database is named before any read touches it. An `auto-imported ... issues.jsonl` line means
+   export on read: report it and stop and ask before rewriting config or deleting the JSONL (user-consent rule); if the user says no to both, stop the run here and say so (do not proceed past a known resurrecting export). A second stats read at cleanup tells whether deleted ids came back.
 4. **Database ownership.** A `bd stats --json` response proves little: bd
    finds a database by walking up from `WORKSPACE`, so it can answer from the
    user-level `.beads` in the home folder, and the epic and every task would
@@ -214,11 +213,7 @@ Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the works
    the Wave 2 line, the final report, and every prompt's Preamble, where each
    agent compares its own `bd where` with it (R10).
 
-   `BEADS_DIR` overrides that walk: set in the session environment, it makes
-   `bd where` answer its folder from every directory. Read `$env:BEADS_DIR`
-   before trusting either test: if set and not the `.beads` folder `bd where`
-   reported, stop and say so; its parent passing proves only that the pin
-   agrees. Clear it only with the user's yes, and warn that it was set.
+   `BEADS_DIR` (an environment variable) overrides that walk: set in the session environment, it makes `bd where` answer its folder from every directory. Because it pins every later read and write, read `$env:BEADS_DIR` in step 3, before the step-3 `bd stats --json` read, so a pinned database is named before any read touches it. Then, before trusting either test, compare it with what `bd where` reported: if it is set and not the `.beads` folder `bd where` reported, stop and say so; if it is set and agrees, its parent passing either test proves only that the pin agrees, which still leaves the pin to name in the report. Clearing it in this session does not clear the host process environment that fresh sub-agent shells inherit, so after a user-consented clear, expect R10 stops from agents until the session restarts without it; clear it only with the user's yes, and warn that it was set.
 5. **Clock and ledger.** Record the start time with `Get-Date` (read it again
    at the end for the elapsed seconds) and start a ledger of every issue id
    this run creates (epic first, then tasks). The ledger goes into any failure
@@ -260,8 +255,7 @@ value) and T2 (no inputs of its own) in one message, then check:
    T2's parses as its template shows; an extra key is ignored, not a reason to
    resend. If one does not parse, apply R1 to that agent and never repair it by
    hand: a repaired title is a guess. Then audit T1's manifest against the plan
-   file (kit, Source audit): on `SOURCE AUDIT FAILED` apply R1 to T1, and never
-   edit a string so that it passes.
+   file (kit, Source audit): on `SOURCE AUDIT OK` carry on with G1 and name any fields the audit line lists as not audited (date-like) in the report warnings; on `SOURCE AUDIT FAILED` apply R1 to T1, and never edit a string so that it passes.
 4. There is at least one phase. Every phase title is non-empty. The `n` values
    are consecutive and ascending. If they start at 0, renumber by position to
    `1..N` and add a warning that names the original labels. Plans often open
@@ -274,8 +268,7 @@ value) and T2 (no inputs of its own) in one message, then check:
    with a single space, trim, remove trailing backslashes and trim,
    repeated until stable (kit, Sanitizing): Windows
    PowerShell 5.1 turns one at the end of an argument that holds a space into a
-   literal quote. Nothing else may change. Count the changed strings and keep
-   the count for the report. If the title is empty after this, stop: the plan
+   literal quote. Nothing else may change. Count the changed strings, what was removed from each, and keep the count for the report. If the title is empty after this, stop: the plan
    has no usable title. If a phase title is empty after this, stop and report
    it: a task with no title cannot be created. From here on the sanitized
    manifest is the canonical text for every template, gate, and report line.
@@ -326,7 +319,7 @@ with the plain text you built them from (the description field is
 literal was built wrongly or the text was garbled on its way to bd, and every
 creator's literal comes from the same builder, so stop with a failure report
 (R8) before dispatching any. If the command fails, do not blindly retry: the
-epic may exist even though the reply was lost. Re-run T2's `bd list` call now (closed ones included; T2's own list predates the epic and cannot contain it), and if a non-closed one matches the plan title (G1 matching), take its id.
+epic may exist even though the reply was lost. Re-run T2's `bd list` call now (closed ones included; T2's own list predates the epic and cannot contain it), keep only its epics (T2's type rule), and if a non-closed one matches the plan title (G1 matching), take its id.
 Otherwise retry once, and after a second failure stop with a failure report.
 
 ## Wave 3 and gate G3
@@ -334,7 +327,7 @@ Otherwise retry once, and after a second failure stop with a failure report.
 Dispatch one T3 per phase in phase order, three per message. Fill `PHASE_N`,
 `PHASE_COUNT`, `PHASE_TITLE`, `PHASE_TITLE_PS`, `DESCRIPTION_ARGS`, and
 `EPIC_ID`. Add every returned id to the ledger. A creator that fails with an
-R10 reason ends the run: do not rerun it (R2). Before sending the next
+R10 reason ends the run: do not rerun it (R2). A creator that ends FAILED | epic `<id>` not found ends the run too: stop and report that the epic could not be found (the run's DB_ROOT, the creator's beads_dir, and the ledger), because rerunning it against a missing epic would loop; only a resume (R5) once the cause is fixed finishes the import. Before sending the next
 batch, compare each result's `title_as_stored` with that phase's `PHASE_TITLE`.
 A difference means a literal was built wrongly (kit, PowerShell literals), and
 the later phases with the same characters would repeat it, so stop and report
@@ -363,7 +356,7 @@ results can arrive offset or misattributed:
    output has either field, say in the warnings that descriptions were not
    checked and compare nothing: bd omits an empty description entirely, so an
    absent field on every child proves nothing about any one child. Otherwise,
-   for each child whose phase this run dispatched (reported `reused: false`, or `reused: true` where its own earlier attempt in this run landed, on a fresh run or a resume; on an R5 resume only, `reused: true` children whose phases this run did not dispatch pre-existed and are not checked), the description in the same list output must equal the manifest description, and an absent field on a child whose manifest description is empty matches.
+   for each child whose phase this run dispatched (reported `reused: false`, or `reused: true` where its own earlier attempt in this run landed, on a fresh run or a resume; on an R5 resume only, `reused: true` children whose phases this run did not dispatch pre-existed and are not checked), the description in the same list output must equal the manifest description, and an absent field on a child whose manifest description is empty matches. If no child in the list output has either field but some dispatched phase has a non-empty manifest description, that absence masks the broken child: say the non-empty descriptions were not checked (with that same caveat) rather than counting them matched.
    Nothing else reads a description back, so a garbled one (mojibake, a dropped
    quote) shows only here. A difference is a warning, not a stop: the graph is
    right and nothing depends on a description. Name the phase and both texts,
@@ -375,7 +368,7 @@ Skip when N = 1. Otherwise build `PAIRS_JSON` from the database-verified map:
 `[[id2, id1], [id3, id2], ...]`, each pair meaning "first depends on second".
 Dispatch T4 with `PAIRS_JSON`. It adds each edge and verifies it with
 `bd show`. Only `STATUS: OK` leads on to Wave 5. On `PARTIAL` or `FAILED`,
-apply R3 (an R10 reason skips the rerun): one rerun, then a stop with the
+apply R3 (an R10 or host-refusal reason skips the rerun): one rerun, then a stop with the
 ledger, never a chain finished by hand. The tasks already exist, so a later
 run finishes the chain through R5 once the cause is fixed.
 
@@ -428,14 +421,14 @@ Epic: [title] ([epic-id])
   ├── [Phase 2] ([id]) - blocked by [prev]
   └── [Phase N] ([id]) - blocked by [prev]
 Verdicts: graph=[OK/WARN/FAIL] readiness=[OK/WARN/FAIL] stats=[OK/WARN/FAIL]
-Result: [PASS | PASS WITH WARNINGS]
-Warnings: [none | sanitized-string count, renumbered phases, disambiguated titles, file list not repeated, recoveries used (prompts resent included), reused or pre-existing ids, drift, description mismatches or descriptions not checked, other bd builds on PATH, bd notices such as a schema-version warning, a baseline that changed between Wave 0 and T2]
+Result: [PASS | PASS WITH WARNINGS | FAIL]
+Warnings: [none | sanitized-string count and what was removed, renumbered phases, disambiguated titles, file list not repeated, recoveries used (prompts resent included), reused or pre-existing ids, drift, description mismatches or descriptions not checked, fields not audited because date-like, other bd builds on PATH, bd notices such as a schema-version warning, a baseline that changed between Wave 0 and T2]
 Run `bd ready` to start.
 ```
 
 `[agent-count]` is the number actually dispatched, retries included, not the
 formula. `WARN` stands for a `PARTIAL` status, and `Result` is the Aggregation
-outcome. On any stop or FAIL, print instead: the wave, the agent, the observed
+outcome. On any stop or FAIL, print the same block shape with `Result: FAIL` and, instead of the tree, this report — the wave, the agent, the observed
 data, `WORKSPACE`, `DB_ROOT`, `BD_PATH` and the bd version when known, the full ledger of
 created ids, and the next step (resume per R5, or the cleanup recipe in the
 kit).

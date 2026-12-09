@@ -531,7 +531,7 @@ check('T7 lets FAILED win over PARTIAL when per-type deltas disagree',
 check('G3 listing tells the coordinator what to do if bd rejects the limit flags',
   skillFlat.includes('bd list --help'));
 check('Wave 0 names the auto-import halt branch and reads BEADS_DIR before the stats read',
-  skillFlat.includes('stop the run here') && skillFlat.includes('before the step-3 stats read'));
+  skillFlat.includes('stop the run here') && skillFlat.includes('before the step-3 `bd stats --json` read'));
 check('SELFTEST manual stats step passes on total-only builds',
   selftest.includes('total-only build such as the reference builds'));
 check('cleanup confirmation is per-id and drift-aware',
@@ -542,6 +542,37 @@ check('T7 FAILED is not advisory under Aggregation',
   skillFlat.includes('but a T7 FAILED fails the run'));
 check('plain prompt carriers state their UTF-8 prompt-route assumption',
   kit.includes('rely on the prompt route preserving UTF-8'));
+// --- 2026-12-09.3 (N1-N15): each check names both sides of the fix, so a one-sided edit fails.
+check('SELFTEST cleanup and snapshot are drift-aware, never exact-total',
+  selftest.includes('confirm mainly per id') && selftest.includes('counts at or above the snapshot') && !selftest.includes('the counts must match') && !selftest.includes('back at the baseline'));
+check('SKILL G1 names date-like skipped fields in report warnings',
+  skillFlat.includes('fields the audit line lists as not audited (date-like) in the report warnings') && skillFlat.includes('fields not audited because date-like'));
+check('Wave 0 reads BEADS_DIR before the stats read and warns clearing cannot reach agent shells',
+  skillFlat.includes('Read `$env:BEADS_DIR` (step 4) here, before the step-3') && skillFlat.includes('does not clear the host process environment that fresh sub-agent shells inherit'));
+check('T3 epic-not-found is routed in SKILL Wave 3 and kit R2, not left to T3 alone',
+  skillFlat.includes('not found ends the run too') && kit.replace(/\s+/g, ' ').includes('epic <id> not found is neither: do not rerun it'));
+check('T3 POSSIBLE TRUNCATION path exists and its DATA carries truncated',
+  (prompts.get('T3') ?? '').includes('FAILED | possible truncation') && (dataLineOf('T3') ?? '').includes('"truncated"'));
+check('T5 POSSIBLE TRUNCATION path exists and its DATA carries truncated',
+  (prompts.get('T5') ?? '').includes('FAILED | possible truncation') && (dataLineOf('T5') ?? '').includes('"truncated"'));
+check('HARD-GATE counts an R6 inline substitute as arrived',
+  skillFlat.includes('inline read-only substitute, reported as a recovery, counts as arrived'));
+check('final report Result line can say FAIL',
+  skillFlat.includes('Result: [PASS | PASS WITH WARNINGS | FAIL]') && skillFlat.includes('same block shape with `Result: FAIL`'));
+check('Wave 2 lost-reply recovery keeps only epics by T2 type rule',
+  skillFlat.includes('keep only its epics (T2\'s type rule)'));
+check('G3 sole-bearer masking is acknowledged',
+  skillFlat.includes('masks the broken child'));
+check('T7 mixed stats shapes judge the total alone',
+  kit.replace(/\s+/g, ' ').includes('never compute a type delta across two different shapes'));
+check('Preamble prefers bd where --json path and defines a plain path line',
+  preamble.includes('prefer `bd where --json`') && preamble.includes('a line holding only a path'));
+check('T1 description excludes Files lines and files fence splits per line',
+  /or a line starting with 'Files:'/.test((prompts.get('T1') ?? '')) && (prompts.get('T1') ?? '').includes('one entry per non-blank fence line'));
+check('R3 first host-refusal skips the rerun in SKILL and kit alike',
+  skillFlat.includes('an R10 or host-refusal reason skips the rerun') && kit.replace(/\s+/g, ' ').includes('Skip that rerun when the first failure'));
+check('sanitize counts what was removed, not only how many',
+  skillFlat.includes('Count the changed strings, what was removed from each'));
 
 // --- 14. The literal rule on tricky text: an independent reader of the produced literal has to get the text back.
 const readLiteral = (literal) => {
@@ -682,7 +713,7 @@ if (live) {
     const version = (probe.stdout ?? '').trim();
     if (!probe.error && probe.status === 0 && /^\d+\./.test(version)) shells.push({ exe, label: `${exe} ${version}` });
   }
-  if (shells.length === 0) warn('--live: a PowerShell to run the live checks in', 'found neither pwsh nor powershell on PATH');
+  if (shells.length === 0) check('--live: a PowerShell to run the live checks in', false, 'found neither pwsh nor powershell on PATH: the live literal, native-argument, and source-audit checks did not run');
   const tmp = mkdtempSync(join(tmpdir(), 'p2b-live-'));
   try {
     for (const shell of shells) liveChecks(shell, tmp);
