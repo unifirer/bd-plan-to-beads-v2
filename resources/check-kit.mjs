@@ -497,6 +497,21 @@ check('every children listing passes --all so closed children are visible to G3,
   check('every --json children listing passes --all (F7 invariant, all sites)',
     badListings.length === 0, badListings.join('; '));
 }
+{
+  const statusRe = /bd list --status[^\n`]*--json[^\n`]*/g;
+  const badStatus = [];
+  for (const [name, text] of [['SKILL.md', skill], ['kit', kit], ['SELFTEST.md', selftest]]) {
+    for (const m of text.matchAll(statusRe)) {
+      if (!m[0].includes('closed') || !m[0].includes('--all')) badStatus.push(`${name}: ${m[0].trim()}`);
+    }
+  }
+  check('every --json status listing includes closed and passes --all (T2 sees a prior completed import)',
+    badStatus.length === 0 && kit.includes('every status, closed included'), badStatus.join('; '));
+}
+check('G1 stops only on a non-closed match and warns on a closed prior import',
+  skillFlat.includes('must contain no non-closed epic') && skillFlat.includes('prior completed import') && skillFlat.includes('name it in Warnings'));
+check('G3 description-checks a fresh-run reused:true child but not R5 pre-existing ones',
+  skillFlat.includes('whose phase this run dispatched') && skillFlat.includes('on a fresh run where its own earlier attempt landed') && kit.includes('G3 description-checks it on the same terms') && !skill.includes('(its creator reported `reused: false`)'));
 
 // --- 14. The literal rule on tricky text: an independent reader of the produced literal has to get the text back.
 const readLiteral = (literal) => {

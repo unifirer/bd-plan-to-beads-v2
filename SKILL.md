@@ -35,7 +35,7 @@ plan is ignored.
 
 Before dispatching anything, **Read** the orchestration kit
 `resources/PLAN_TO_BEADS_ORCHESTRATION.md` and confirm it is the right copy.
-This SKILL.md expects **kit revision 2026-12-08.9**; the kit states its own on
+This SKILL.md expects **kit revision 2026-12-09.1**; the kit states its own on
 a `Kit revision:` line at the top. Compare the two as plain text: a revision
 that only looks newer is as wrong as an older one.
 
@@ -281,14 +281,15 @@ value) and T2 (no inputs of its own) in one message, then check:
    manifest is the canonical text for every template, gate, and report line.
 6. If two phases share a title, disambiguate by appending ` (Phase n)` to each
    so later steps can match titles one-to-one. Add a warning.
-7. **Duplicate check.** T2's `active_epics` (every non-closed status: `open`,
-   `in_progress`, `blocked`, `deferred`) must contain no epic whose title
-   matches the plan title under the kit's title-matching rule: the stored title
-   goes through the plan-name rule and the sanitize step, then is compared
-   ignoring letter case. Epics created before the plan-name rule carry the raw
-   heading (`# Plan: ...`) as their title, and this is how they are still
-   recognized. If one matches, apply R5. If T2 reports `truncated: true`, treat
-   the check as inconclusive and stop.
+7. **Duplicate check.** T2's `active_epics` (every status, closed included)
+   must contain no non-closed epic whose title matches the plan title
+   under the kit's title-matching rule: the stored title goes through the
+   plan-name rule and the sanitize step, then is compared ignoring letter
+   case. Epics created before the plan-name rule carry the raw heading
+   (`# Plan: ...`) as their title, and this is how they are still
+   recognized. If a non-closed one matches, apply R5; a matching closed
+   epic is a prior completed import: name it in Warnings and carry on.
+   If T2 reports `truncated: true`, treat the check as inconclusive and stop.
 
 ## Wave 2: create the epic
 
@@ -325,8 +326,7 @@ with the plain text you built them from (the description field is
 literal was built wrongly or the text was garbled on its way to bd, and every
 creator's literal comes from the same builder, so stop with a failure report
 (R8) before dispatching any. If the command fails, do not blindly retry: the
-epic may exist even though the reply was lost. List the non-closed epics (T2's
-`bd list` call), and if one matches the plan title (G1 matching), take its id.
+epic may exist even though the reply was lost. List the epics in T2's `bd list` call (closed ones included), and if a non-closed one matches the plan title (G1 matching), take its id.
 Otherwise retry once, and after a second failure stop with a failure report.
 
 ## Wave 3 and gate G3
@@ -363,7 +363,7 @@ results can arrive offset or misattributed:
    output has either field, say in the warnings that descriptions were not
    checked and compare nothing: bd omits an empty description entirely, so an
    absent field on every child proves nothing about any one child. Otherwise,
-   for each child created in this run (its creator reported `reused: false`), the description in the same list output must equal the manifest description, and an absent field on a child whose manifest description is empty matches.
+   for each child whose phase this run dispatched (reported `reused: false`, or `reused: true` on a fresh run where its own earlier attempt landed; on an R5 resume, `reused: true` children pre-existed and are not checked), the description in the same list output must equal the manifest description, and an absent field on a child whose manifest description is empty matches.
    Nothing else reads a description back, so a garbled one (mojibake, a dropped
    quote) shows only here. A difference is a warning, not a stop: the graph is
    right and nothing depends on a description. Name the phase and both texts,
@@ -458,7 +458,7 @@ kit).
   `STATUS: OK` as proof that the agent ran against `DB_ROOT`.
 - Trusting an agent's phase-to-id claim over the database.
 - Reading an epic's children from `bd show`; it has no children list, so the
-  epic looks empty. Use `bd list --parent`.
+  epic looks empty. Use `bd list --parent <epic-id> --json --limit 0 --all`.
 - Skipping G1, or checking only `open` issues, so a half-finished earlier run
   is missed.
 - Taking a `bd stats --json` response as proof that the database is the

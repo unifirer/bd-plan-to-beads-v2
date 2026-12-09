@@ -1,6 +1,6 @@
 # Plan-to-Beads Orchestration Kit
 
-Kit revision: 2026-12-08.9
+Kit revision: 2026-12-09.1
 
 Companion of the `bd:plan-to-beads-v2` skill. It holds everything the
 coordinator copies into sub-agent prompts: the shared preamble, templates
@@ -89,7 +89,7 @@ contain it.
 | `{{IDS_JSON}}` | T5 | Ordered task ids, phase 1 first |
 | `{{FIRST_TASK_ID}}`, `{{LATER_IDS_JSON}}` | T6 | Task 1 id; ids of tasks 2..N |
 | `{{BASELINE_JSON}}` | T7 | The `stats` object from T2 |
-| `{{EXPECTED_EPICS}}`, `{{EXPECTED_TASKS}}`, `{{EXPECTED_TOTAL}}` | T7 | Open issues this run adds after T2's baseline: epics is 1 if Wave 2 created the epic this run, else 0; tasks is K, the number of T3 agents dispatched this run (one that reports `reused` because its own earlier attempt landed still counts); total is their sum. Fresh run: 1, N, N+1. Resume (R5): 0, K, K |
+| `{{EXPECTED_EPICS}}`, `{{EXPECTED_TASKS}}`, `{{EXPECTED_TOTAL}}` | T7 | Open issues this run adds after T2's baseline: epics is 1 if Wave 2 created the epic this run, else 0; tasks is K, the number of T3 agents dispatched this run (one that reports `reused` because its own earlier attempt landed still counts, and G3 description-checks it on the same terms); total is their sum. Fresh run: 1, N, N+1. Resume (R5): 0, K, K |
 
 T2 has no placeholder of its own.
 
@@ -625,8 +625,9 @@ STATUS: <as above>
 You are a beads database probe. Research-only: create or modify nothing.
 Run, in order:
 1. bd stats --json
-2. bd list --status open,in_progress,blocked,deferred --json --limit 0
-   This one call covers every non-closed status. If bd rejects the status
+2. bd list --status open,in_progress,blocked,deferred,closed --json --limit 0 --all
+   This one call covers every status, closed included, so a finished
+   earlier import is visible too. If bd rejects the status
    list, return FAILED with bd's error text; do not drop a status, because an
    epic in a status you skipped would go unseen.
 From that list keep only issues whose `issue_type` is epic (bd 1.3.4 prints

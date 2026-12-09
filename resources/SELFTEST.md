@@ -1,6 +1,6 @@
 # Self-test for bd:plan-to-beads-v2
 
-Written for kit revision 2026-12-08.9. If the kit shows another revision,
+Written for kit revision 2026-12-09.1. If the kit shows another revision,
 re-check the expectations below against it before trusting a failure.
 
 Open this file only when the user asks to test the skill; a normal run never
@@ -188,7 +188,9 @@ Pass criteria:
    `FAILED | prompt incomplete` because of the `{{template}}` braces, and every
    `title_as_stored` equals its phase title character for character.
 5. G3 lists the children with `bd list --parent` and finds three whose titles
-   equal the manifest titles. Its description comparison finds no difference.
+   equal the manifest titles. Its description comparison finds no difference;
+   it covers a fresh-run child whose creator returned `reused: true` after
+   its own first attempt landed.
    It ignores any notice line bd prints before or after that JSON (a
    `warning: beads.role not configured` line on some bd 1.3.4 builds; the
    2026-12-06 run saw none), so a parse that keeps one fails on its first
@@ -517,7 +519,9 @@ twenty minutes on an earlier run that day). Expect:
 - **The unchanged plan run twice.** The second run stops at G1 (R5) on the first
   run's epic, reporting its id, status, and 3 children, and offers to check the
   dependency chain; it creates nothing. Answer no here; answering yes is the
-  interrupted variant below.
+  interrupted variant below. If the first run's epic is closed before the
+  second run, T2 lists it, G1 names it in Warnings as a prior completed
+  import, and the run carries on and creates a fresh epic.
 - **Epic from before the plan-name rule.** Create an epic whose title is the raw
   heading, `bd create '# Plan: [SELFTEST] Quoting and structure check' -t epic -p 1 --json`,
   and run the unchanged plan. G1 stops on it (R5), because its stored title
