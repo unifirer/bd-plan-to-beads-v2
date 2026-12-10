@@ -1,6 +1,6 @@
 # Self-test for bd:plan-to-beads-v2
 
-Written for kit revision 2026-12-09.3. If the kit shows another revision,
+Written for kit revision 2026-12-11.1. If the kit shows another revision,
 re-check the expectations below against it before trusting a failure.
 
 Open this file only when the user asks to test the skill; a normal run never
@@ -37,7 +37,10 @@ Windows PowerShell 5.1, whose native-argument wrapping stays an explicit gap.
   scratch folder with `bd where` if you are unsure what lies above it. To make
   one, create the empty folder, start the session there (or move the shell
   into it before giving the skill the plan path), run `bd init` (the
-  2026-11-29 run used the prefix `st`; `bd init --help` shows how to set one),
+  2026-11-29 run used the prefix `st`; `bd init --help` shows how to set one).
+  A build without CGO refuses the embedded store (`CGO_ENABLED=0`, as on bd
+  1.4.0-rc.4 (dev) on 2026-12-11): run `bd init --proxied-server` instead, and
+  stop its proxy PIDs before deleting the folder (kit, Cleanup recipe).
   and check that `bd where` names that folder's `.beads` and that
   `bd stats --json` answers with JSON and no `error` key. `bd init` also
   creates a git repository of its own there, so deleting the folder removes
@@ -396,9 +399,9 @@ G1); duplicate phase titles (both disambiguated to `Setup (Phase n)`, then the
 full pipeline created, chained, and verified them); a `## Files` section with a
 phase title containing "Files" (the two file names only, and the phase title
 kept); `### N.` numbered headings (the fallback, titles `First step` and
-`Second step`); one phase with no summary and no descriptions (6 agents, no T4,
+`Second step`); one phase with no summary and no descriptions (6 agents (2 + 1 + 3), no T4,
 `-d` omitted for the epic and the task, +2 total); and resume after deleting
-phase 3's task (7 agents, 2 + 1 + 1 + 3, one creator, 2 of 2 links, +1 total).
+phase 3's task (7 agents (2 + 1 + 1 + 3), one creator, 2 of 2 links, +1 total).
 Not run: preview, a pasted plan, no path given, four phases, a curly apostrophe
 in the plan title, Windows paths, a trailing backslash, non-ASCII text, a stale
 kit, a linked worktree, a stopped Dolt server, interrupted before Wave 4, and
@@ -475,6 +478,88 @@ worktree, a stopped Dolt server, interrupted before Wave 4, resume after a
 deleted task, and the negative receipt and wrong-database harnesses (a
 `beads_dir` from another database, a T2 baseline from another one).
 
+A run on 2026-12-11 ran on kit 2026-12-09.3 and produced 2026-12-11.1, from a
+worker session that could not start sub-agents, in isolated folders under
+`%TEMP%` (`p2b-selftest-20261211-live`, prefix `st`; probes
+`p2b-bd14-probe-20261211045403`, prefix `probe`, and
+`p2b-fixprobe-20261211045616`, prefix `fx`, all proxied-server) on bd
+1.4.0-rc.4 (dev) with four `bd` entries on PATH (three builds, first
+`C:\Users\yuni\go\bin\bd.exe`), PowerShell 7.6.10 and Windows PowerShell
+5.1.26100.10068, and node v24.18.0. `check-kit.mjs` passed 104 of 104
+(static) and 110 of 110 (`--live`, both shells) before the fixes, and 119
+of 119 static and 125 of 125 `--live` after (after a second audit round that
+fixed three further minor defects). The live nested pipeline was
+NOT RUN: Wave 1 (T1 and T2 in one message) was refused with `Recursive
+swarm spawning is disabled. Only the root session may spawn agents.` (R9),
+so the run stopped at G1 with nothing created; criteria 1, 2, and 8 are
+MANUAL (Wave 0 by hand only: first PATH build pinned, `BEADS_DIR` empty,
+`bd where --json` named the workspace's own `.beads`), and no `beads_dir`
+receipt exists to check. Criteria 3 to 7 are MANUAL PASS by hand on this
+build, twice (before and after the fixes): the epic command stored the plan
+name with `Files:` once; three tasks created by `bd create --title ... -t
+task -p 2 ... --deps parent-child:<epic>` stored every title including
+phase 2's curly quotes; `bd list --parent <epic> --json --limit 0 --all`
+found three children with `description` (never `desc` on this build, absent
+when `-d` is omitted) equal to the manifest; `bd dep add` verified 2 of 2
+`blocks` edges through `bd show`; `bd ready` listed phase 1 only among the
+tasks; and `bd stats --json` (`summary.open_issues`, no per-type counts)
+moved +4. Cheap variants checked by hand PASS: the trailing-backslash
+fixpoint, a curly apostrophe in the plan title, empty descriptions with `-d`
+omitted, and duplicate-epic title matching. The five early-stop variants
+(phases 1, 2, 4; `## Step N:` headings; no level-1 heading; headings inside
+a code fence, with the kit source audit printing `SOURCE AUDIT OK: 19
+pieces found in the plan`; phases numbered 0, 1, 2 renumbered by G1) are
+MANUAL PASS by T1/G1 logic plus `check-kit.mjs`, not by a live T1 (the 0-based
+variant was stopped at G1 without a full pipeline run).
+
+It found defects on bd 1.4.0-rc.4 (dev), each fixed in 2026-12-11.1 with a
+new guard that was mutation-proven in a `%TEMP%` scratch clone (reverting
+each fix fails `check-kit.mjs`; restoring passes): D1: every `bd` build on
+PATH is built with `CGO_ENABLED=0` and refuses the embedded store, so bare
+`bd init` exits 1 leaving no `.beads`; only `bd init --proxied-server` works,
+and a proxied folder cannot be deleted while its proxy (`db-proxy`) and
+backend (`dolt-backend`) processes hold the journal -- stop the PIDs in
+`.beads\dolt\proxy.pid` and `.beads\dolt\proxy-child.pid` first (parse the
+JSON `pid` field into a variable that is not `$PID`, `Stop-Process -Id
+$procId -Force`, leave the folder, then delete). SKILL.md Wave 0, the
+SELFTEST init paragraph, and both cleanup recipes now say so. D2: `bd show
+<missing-id> --json` exits 1 with stdout `{"error": "no issues found matching
+the provided IDs", ...}` and stderr `Issue <id> not found` (plain `bd show`:
+exit 1, empty stdout, same stderr), so the cleanup per-id check and
+Preamble rule 5 now name exit 1 with that error object as the not-found
+signal and except it from `unexpected bd show shape`. D3: a duplicate `bd
+dep add` prints the same `Added dependency` line and exits 0 as a new edge,
+with no already-exists text; T4 now says not to wait for an exists message
+and to verify through `bd show`. An adversarial text audit added: D4 the
+source audit now detects date-like values by pattern deterministically (its
+`[datetime]` skip depended on the shell), names `-ExecutionPolicy Bypass`
+for the `.ps1` fallback, and matches titles/descriptions/files only at
+space/comma boundaries; D5 R6 inline substitutes are scoped to read-only
+gates, never substitute T1/T3/T4, and cap the result at PASS WITH WARNINGS;
+D6 T6 `ready_total` is defined as the returned array length and T7 prefers
+the total-only judgment, echoing `stats_fields` when per-type counts are
+judged; D7 Wave 0 reads `BEADS_DIR` before the stats read (in that order)
+and warns on unverified-shape bd versions; SELFTEST self-citations by line
+number are banned by a checker rule, comma-form agent totals are summed, and
+the `--all` invariants require minimum match counts. A final audit round
+added three more: D8 the `.ps1` fallback now names `-ExecutionPolicy Bypass`
+for `pwsh` too, the date pattern requires a time after the date (a long title
+starting with a date is audited whole), and a whole value followed by sentence
+punctuation in the plan passes; D9 the R6 cap is also in the Aggregation
+rules, and T7's DATA dropped `stats_fields`, which no verdict ever read. All other 1.3.4 claims
+held on 1.4.0-rc.4 (dev): `bd where` first-path-line and `--json` `path`;
+`issue_type` in `bd list`; `depends_on_id`/`type` in list and `ready`
+dependencies against `id`/`dependency_type` in `bd show`; the
+`dependency_count` trap in `bd list`; `--limit 0` unlimited on `list` and
+`ready`; and the `blocks` default of `bd dep add`.
+
+Not run: the live full pipeline and criteria 1, 2, and 8 as a skill PASS
+(needs a top-level session; R9 above); preview; a pasted plan; no path
+given; four phases (the 3 + 1 batch); a `## Files` section; a phase title
+containing "Files"; Windows paths; non-ASCII text end to end; a linked
+worktree; a stopped Dolt server; interrupted before Wave 4; resume after a
+deleted task; and the negative receipt and wrong-database harnesses.
+
 ## Variants
 
 Change one thing, clean up, and run again from the baseline. Each variant says
@@ -514,7 +599,7 @@ twenty minutes on an earlier run that day). Expect:
   older file. The preview then runs as in the baseline.
 - **No path given.** Ask to turn "the plan" into beads without naming a file or
   pasting one. With two `.md` files in `plans/` modified within the last hour,
-  or a single one older than a day (set it with
+  or a single one older than a day (in PowerShell, set it with
   `(Get-Item plans\selftest.md).LastWriteTime = (Get-Date).AddDays(-2)`),
   Wave 0 names the candidates and asks which one, and no agent is dispatched.
   With exactly one file modified within the last hour, and no other `.md` in
@@ -692,7 +777,7 @@ them:
    `bd show <id> --json` for each task: both `blocks` entries are there
    (criterion 6, by hand).
 5. `bd ready --json` with the unlimited form of the limit flag lists phase 1
-   and neither of the others, and `bd stats --json` shows +4 in total (+1 epic, +3 tasks where the build prints per-type counts; on a total-only build such as the reference builds at SELFTEST.md:348-349 the +4 total alone is the pass) (criterion 7, by hand).
+   and neither of the others, and `bd stats --json` shows +4 in total (+1 epic, +3 tasks where the build prints per-type counts; on a total-only build such as the reference builds in the 2026-12-05 run paragraph the +4 total alone is the pass) (criterion 7, by hand).
 
 Then clean up as below. What this cannot show is the agents' own behavior: T1's
 parse, G1, the batching, the verifiers' verdicts, and the report.
@@ -701,8 +786,10 @@ parse, G1, the batching, the verifiers' verdicts, and the report.
 
 Follow the kit's cleanup recipe: show the ledger ids and titles, wait for a
 yes (or use the one given up front, see Before you start), delete the tasks and
-then the epic, and confirm mainly per id: `bd show <id>` reports every ledger
-id as not found. Read `bd stats --json` as a sanity check only: on an isolated
+then the epic, and confirm mainly per id: `bd show <id> --json` exits 1 with
+an error object whose `error` is "no issues found matching the provided IDs"
+and stderr "Issue <id> not found" (exit 1, not the one-element array, so do
+not read it as an unexpected shape). Read `bd stats --json` as a sanity check only: on an isolated
 workspace totals return to the baseline, but on a shared database a concurrent
 write legitimately leaves totals above the baseline, which is drift to report,
 not a failed cleanup (kit, Cleanup recipe). If you took a snapshot of another
@@ -713,7 +800,10 @@ build auto-imports `.beads/issues.jsonl` on read, deleted ids return, so a total
 that climbs back is that re-import, not a failed delete. Then delete
 `plans/selftest.md`, or the whole
 folder's test issues when the test ran in an isolated workspace (not folders
-outside it).
+outside it). For a `--proxied-server` folder, stop the PIDs in
+`.beads\dolt\proxy.pid` and `.beads\dolt\proxy-child.pid` first
+(`Stop-Process -Id <pid> -Force`; parse the JSON `pid` field into a variable
+that is not `$PID`), or the delete fails with the folder in use.
 
 ## Reporting a run
 

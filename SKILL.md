@@ -35,7 +35,7 @@ plan is ignored.
 
 Before dispatching anything, **Read** the orchestration kit
 `resources/PLAN_TO_BEADS_ORCHESTRATION.md` and confirm it is the right copy.
-This SKILL.md expects **kit revision 2026-12-09.3**; the kit states its own on
+This SKILL.md expects **kit revision 2026-12-11.1**; the kit states its own on
 a `Kit revision:` line at the top. Compare the two as plain text: a revision
 that only looks newer is as wrong as an older one.
 
@@ -103,7 +103,7 @@ Agent total for an N-phase plan: `2 + N + 1 + 3` (`2 + N + 3` when N = 1), plus
 any retries.
 
 <HARD-GATE>
-Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the workspace's own, or the user has named it. Do not enter Wave 2 until G1 passes. Do not enter Wave 4 until G3 passes. Do not enter Wave 5 until T4 has returned OK (or N = 1). Do not print the final summary until all three Wave-5 verdicts have arrived (an R6 inline read-only substitute, reported as a recovery, counts as arrived). There is no bypass.
+Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the workspace's own, or the user has named it. Do not enter Wave 2 until G1 passes. Do not enter Wave 4 until G3 passes. Do not enter Wave 5 until T4 has returned OK (or N = 1). Do not print the final summary until all three Wave-5 verdicts have arrived (an R6 inline read-only substitute, reported as a recovery, counts as arrived but caps the result at PASS WITH WARNINGS, never a clean PASS). There is no bypass.
 </HARD-GATE>
 
 ## Wave 0: preflight
@@ -169,7 +169,9 @@ Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the works
       report. If it fails with an error that says bd is not recognized,
       `BD_PATH` is not a runnable path: stop and show it. Skip the version for
       any other failure.
-   2. Run `bd stats --json` and parse what it prints. This only checks that
+   2. First read `$env:BEADS_DIR` (step 4): a pin there overrides `bd where`
+      from every directory, so name it before any read touches the database.
+      Then run `bd stats --json` and parse what it prints. This only checks that
       bd answers with stats; T2 takes the baseline. You may first see a line
       like `auto-imported N issues from ...\.beads\issues.jsonl` on stderr when
       this bd build auto-imports `.beads/issues.jsonl` on read: deleted ids
@@ -180,7 +182,10 @@ Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the works
       running..."}`). Quote the error text and add `BD_PATH` and the version:
       a second bd earlier on PATH, or a build that cannot open the embedded
       database, looks like a broken database from here, and the path and
-      version are what tell them apart. A notice that comes with valid JSON
+      version are what tell them apart. If the version is neither a build this
+      skill was proven on (bd 1.3.4 (7ef2fd05e) shapes) nor bd 1.4.0-rc.4 (dev)
+      (patched 2026-12-11.1 shapes), keep the version in the warnings as an
+      unverified-shape build and watch Wave 2/G3 comparisons for drift. A notice that comes with valid JSON
       (for example that the database schema is newer than the binary) is not
       an error: read the JSON, keep the notice's text for the warnings, and go
       on. Keep the open counts it shows too: G1 compares T2's baseline with
@@ -188,8 +193,11 @@ Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the works
    3. If the error names a fix, such as `bd dolt start` for a stopped Dolt
       server, pass it on and wait for the user instead of running it: it
       changes their environment, and the run restarts from Wave 0 afterwards.
+      When the error is an embedded-store/CGO failure (`CGO_ENABLED=0`, as on
+      bd 1.4.0-rc.4 (dev)), the fix it names is `bd init --proxied-server` for
+      the workspace instead; pass that on the same way.
 
-   Every later wave needs a working database, and failing now is cheaper than failing after T1 has run. Read `$env:BEADS_DIR` (step 4) here, before the step-3 `bd stats --json` read in sub-step 2, so a pinned database is named before any read touches it. An `auto-imported ... issues.jsonl` line means
+   Every later wave needs a working database, and failing now is cheaper than failing after T1 has run. An `auto-imported ... issues.jsonl` line means
    export on read: report it and stop and ask before rewriting config or deleting the JSONL (user-consent rule); if the user says no to both, stop the run here and say so (do not proceed past a known resurrecting export). A second stats read at cleanup tells whether deleted ids came back.
 4. **Database ownership.** A `bd stats --json` response proves little: bd
    finds a database by walking up from `WORKSPACE`, so it can answer from the
@@ -400,9 +408,10 @@ already in the database), and a match is a clean OK.
 
 ## Aggregation
 
-- All three verdicts `OK`: **PASS**.
-- Any `PARTIAL` and no `FAILED`: **PASS WITH WARNINGS**; list each warning. A
-  description mismatch found at G3 counts as a `PARTIAL` here.
+- All three verdicts `OK` (and no R6 inline substitute): **PASS**.
+- Any `PARTIAL` and no `FAILED`, or any verdict an R6 inline substitute:
+  **PASS WITH WARNINGS**; list each warning. A description mismatch found at
+  G3 counts as a `PARTIAL` here.
 - Any `FAILED`: apply R4 (one retry), then **FAIL**.
 
 Notes gathered along the way (the sanitized-string count, a renumbering, other

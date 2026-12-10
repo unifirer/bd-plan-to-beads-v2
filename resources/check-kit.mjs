@@ -259,6 +259,11 @@ for (const m of selftest.matchAll(/(\d+) agents \(([\d +]+?)[,)]/g)) {
   const sum = m[2].split('+').map((s) => Number(s.trim())).reduce((a, b) => a + b, 0);
   if (sum !== Number(m[1])) wrong.push(`${m[1]} agents but ${m[2].trim()} = ${sum}`);
 }
+for (const m of selftest.matchAll(/(\d+) agents, ([\d +]+?)[,)]/g)) {
+  seen++;
+  const sum = m[2].split('+').map((s) => Number(s.trim())).reduce((a, b) => a + b, 0);
+  if (sum !== Number(m[1])) wrong.push(`${m[1]} agents but ${m[2].trim()} = ${sum}`);
+}
 if (seen === 0) check('SELFTEST agent totals add up', false, 'found no "<n> agents (a + b + c)" expressions (extraction must not pass vacuously)');
 else check('SELFTEST agent totals add up', wrong.length === 0, wrong.join('; '));
 check('SKILL.md gives the agent total for N phases and for N = 1', skill.includes('2 + N + 1 + 3') && skill.includes('2 + N + 3'));
@@ -487,30 +492,28 @@ check('every children listing passes --all so closed children are visible to G3,
   // passes --json) must also pass --all, at every site, not only enumerated
   // ones. Bare `bd list --parent` prose mentions (human-readable, no --json)
   // are exempt: they describe output shape, they do not feed a resume decision.
-  const listingRe = /bd list --parent[^\n`]*--json[^\n`]*/g;
   const badListings = [];
   let foundListings = 0;
   for (const [name, text] of [['SKILL.md', skill], ['kit', kit], ['SELFTEST.md', selftest]]) {
-    for (const m of text.matchAll(listingRe)) {
-      foundListings++;
-      if (!m[0].includes('--all')) badListings.push(`${name}: ${m[0].trim()}`);
-    }
+    const listings = text.match(/bd list[^\n`]*/g) ?? [];
+    const jsonListings = listings.filter((l) => l.includes('--json') && l.includes('--parent'));
+    foundListings += jsonListings.length;
+    for (const l of jsonListings) if (!l.includes('--all')) badListings.push(`${name}: ${l.trim()}`);
   }
   check('every --json children listing passes --all (F7 invariant, all sites)',
-    badListings.length === 0 && foundListings > 0, badListings.join('; '));
+    badListings.length === 0 && foundListings >= 3, badListings.join('; '));
 }
 {
-  const statusRe = /bd list --status[^\n`]*--json[^\n`]*/g;
   const badStatus = [];
   let foundStatus = 0;
   for (const [name, text] of [['SKILL.md', skill], ['kit', kit], ['SELFTEST.md', selftest]]) {
-    for (const m of text.matchAll(statusRe)) {
-      foundStatus++;
-      if (!m[0].includes('closed') || !m[0].includes('--all')) badStatus.push(`${name}: ${m[0].trim()}`);
-    }
+    const listings = text.match(/bd list[^\n`]*/g) ?? [];
+    const statusListings = listings.filter((l) => l.includes('--json') && l.includes('--status'));
+    foundStatus += statusListings.length;
+    for (const l of statusListings) if (!l.includes('closed') || !l.includes('--all')) badStatus.push(`${name}: ${l.trim()}`);
   }
   check('every --json status listing includes closed and passes --all (T2 sees a prior completed import)',
-    badStatus.length === 0 && foundStatus > 0 && kit.includes('every status, closed included'), badStatus.join('; '));
+    badStatus.length === 0 && foundStatus >= 1 && kit.includes('every status, closed included'), badStatus.join('; '));
 }
 check('G1 stops only on a non-closed match and warns on a closed prior import',
   skillFlat.includes('must contain no non-closed epic') && skillFlat.includes('prior completed import') && skillFlat.includes('name it in Warnings'));
@@ -531,7 +534,7 @@ check('T7 lets FAILED win over PARTIAL when per-type deltas disagree',
 check('G3 listing tells the coordinator what to do if bd rejects the limit flags',
   skillFlat.includes('bd list --help'));
 check('Wave 0 names the auto-import halt branch and reads BEADS_DIR before the stats read',
-  skillFlat.includes('stop the run here') && skillFlat.includes('before the step-3 `bd stats --json` read'));
+  skillFlat.includes('stop the run here') && skillFlat.includes('First read `$env:BEADS_DIR` (step 4)') && skillFlat.indexOf('First read `$env:BEADS_DIR`') < skillFlat.indexOf('Then run `bd stats --json`'));
 check('SELFTEST manual stats step passes on total-only builds',
   selftest.includes('total-only build such as the reference builds'));
 check('cleanup confirmation is per-id and drift-aware',
@@ -548,7 +551,7 @@ check('SELFTEST cleanup and snapshot are drift-aware, never exact-total',
 check('SKILL G1 names date-like skipped fields in report warnings',
   skillFlat.includes('fields the audit line lists as not audited (date-like) in the report warnings') && skillFlat.includes('fields not audited because date-like'));
 check('Wave 0 reads BEADS_DIR before the stats read and warns clearing cannot reach agent shells',
-  skillFlat.includes('Read `$env:BEADS_DIR` (step 4) here, before the step-3') && skillFlat.includes('does not clear the host process environment that fresh sub-agent shells inherit'));
+  skillFlat.includes('First read `$env:BEADS_DIR` (step 4)') && skillFlat.includes('does not clear the host process environment that fresh sub-agent shells inherit'));
 check('T3 epic-not-found is routed in SKILL Wave 3 and kit R2, not left to T3 alone',
   skillFlat.includes('not found ends the run too') && kit.replace(/\s+/g, ' ').includes('epic <id> not found is neither: do not rerun it'));
 check('T3 POSSIBLE TRUNCATION path exists and its DATA carries truncated',
@@ -573,6 +576,39 @@ check('R3 first host-refusal skips the rerun in SKILL and kit alike',
   skillFlat.includes('an R10 or host-refusal reason skips the rerun') && kit.replace(/\s+/g, ' ').includes('Skip that rerun when the first failure'));
 check('sanitize counts what was removed, not only how many',
   skillFlat.includes('Count the changed strings, what was removed from each'));
+// --- 2026-12-11.1 (bd 1.4.0-rc.4 drift): missing-id show, dep duplicate, proxied init/lock.
+const kitFlat = kit.replace(/\s+/g, ' ');
+check('bd show missing-id exits 1 with error JSON, not an unexpected shape (Preamble rule 5 exception)',
+  kitFlat.includes('no issues found matching the provided IDs') && kitFlat.includes('exits 1') && kitFlat.includes('not an unexpected shape'));
+check('cleanup per-id confirm names exit-1 error JSON in kit and SELFTEST',
+  kitFlat.includes('Confirm mainly per id') && kitFlat.includes('no issues found matching the provided IDs') && selftest.includes('confirm mainly per id') && selftest.includes('no issues found matching the provided IDs'));
+check('T4 dep add duplicate prints the same line, verified via show',
+  (prompts.get('T4') ?? '').replace(/\s+/g, ' ').includes('prints the same Added dependency line') && (prompts.get('T4') ?? '').replace(/\s+/g, ' ').includes('already present') && !(prompts.get('T4') ?? '').includes('If bd says the edge already'));
+check('SELFTEST init names proxied-server fallback for CGO builds and PID stop',
+  selftest.includes('--proxied-server') && selftest.includes('CGO_ENABLED=0') && selftest.includes('Stop-Process'));
+check('kit cleanup stops proxied PIDs before deleting isolated folder',
+  kitFlat.includes('proxy.pid') && kitFlat.includes('proxy-child.pid') && kitFlat.includes('Stop-Process'));
+check('SKILL Wave 0 passes on the CGO proxied fix, not only bd dolt start',
+  skillFlat.includes('--proxied-server') && skillFlat.includes('CGO_ENABLED=0'));
+check('T7 total-only stats shape is named in kit (summary.open_issues, no per-type invention)',
+  kitFlat.includes('summary.open_issues') && kitFlat.includes('never compute a type delta across two different shapes'));
+// --- 2026-12-11.1 adversarial round: R6 scope, T6/T7 definitions, audit determinism, version warning, citation hygiene.
+check('R6 inline substitute is scoped, never writes, and caps PASS (SKILL HARD-GATE + kit R6)',
+  skillFlat.includes('caps the result at PASS WITH WARNINGS') && kitFlat.includes('never substituted') && kitFlat.includes('never a clean PASS'));
+check('T6 ready_total is defined as the returned array length',
+  kitFlat.includes('length of that returned array') && (prompts.get('T6') ?? '').includes('ready_total'));
+check('Aggregation caps an R6 inline substitute at PASS WITH WARNINGS (not only HARD-GATE)',
+  skillFlat.includes('and no R6 inline substitute') && skillFlat.includes('or any verdict an R6 inline substitute'));
+check('T7 DATA carries no stats_fields the verdict never reads',
+  !(prompts.get('T7') ?? '').includes('stats_fields') && kitFlat.includes('Prefer the total-only judgment'));
+check('source audit date skip needs a time after the date, and every fallback names ExecutionPolicy Bypass',
+  kit.includes('[T ]\\d{2}:\\d{2}') && kit.includes('-ExecutionPolicy Bypass -File <path>') && kitFlat.includes('detected by pattern, deterministically'));
+check('source audit whole match tolerates sentence punctuation at the value end',
+  kit.includes("$q + '.'" ) && kit.includes("$q + ';'" ) && kitFlat.includes('sentence punctuation at the run'));
+check('Wave 0 warns on unverified-shape bd versions',
+  skillFlat.includes('unverified-shape build'));
+check('no file self-cites by line number (citations rot silently)',
+  !/(SKILL|SELFTEST|PLAN_TO_BEADS_ORCHESTRATION)\.md:\d+/.test(skill + kit + selftest));
 
 // --- 14. The literal rule on tricky text: an independent reader of the produced literal has to get the text back.
 const readLiteral = (literal) => {

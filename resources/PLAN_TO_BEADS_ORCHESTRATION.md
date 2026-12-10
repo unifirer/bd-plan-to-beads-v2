@@ -1,6 +1,6 @@
 # Plan-to-Beads Orchestration Kit
 
-Kit revision: 2026-12-09.3
+Kit revision: 2026-12-11.1
 
 Companion of the `bd:plan-to-beads-v2` skill. It holds everything the
 coordinator copies into sub-agent prompts: the shared preamble, templates
@@ -230,7 +230,9 @@ sanitizes anything. The coordinator runs it; no agent is added.
    argument list), and it deletes the manifest file when it is done. If the
    host refuses the block as too long (a ConPTY host answers
    `The filename or extension is too long`), write it, both values filled in,
-   to a `.ps1` file and run that file: the audit is the same code and the
+   to a `.ps1` file and run that file (`powershell -ExecutionPolicy Bypass
+   -File <path>`, or `pwsh -ExecutionPolicy Bypass -File <path>`; a stock
+   Restricted policy refuses a bare script path): the audit is the same code and the
    manifest is still the file T1's DATA line was written to, unchanged.
 
 ```
@@ -253,10 +255,12 @@ function Audit($label, $value, $mode) {
   if ($value -isnot [string]) { $bad.Add($label + ': not a string'); return }
   $text = Flat $value
   if ($text -eq '') { return }
+  if ($text -match '^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}.*)?$') { $skipped.Add($label); return }
   $pieces = if ($mode -eq 'words') { $text.Split(' ') } else { @($text) }
   foreach ($p in $pieces) {
     $seen.Add($p)
-    $found = if ($mode -eq 'words') { $words.Contains($p) } else { $plan.Contains($p) }
+    $q = if ($mode -eq 'whole' -and $p.Length -gt 1 -and $p[$p.Length-1] -match '[^A-Za-z0-9_]') { $p.Substring(0, $p.Length-1) } else { $p }
+    $found = if ($mode -eq 'words') { $words.Contains($p) } else { $lead = ' ' + $q; $plan.Contains($lead + ' ') -or $plan.Contains($lead + ',') -or $plan.Contains($lead + '.') -or $plan.Contains($lead + ';') -or $plan.Contains($lead + ':') -or $plan.StartsWith($q + ' ') -or $plan.StartsWith($q + ',') -or $plan.StartsWith($q + '.') -or $plan.StartsWith($q + ';') -or $plan.StartsWith($q + ':') -or $plan.EndsWith($lead) -or $plan.EndsWith(',' + $q) }
     if (-not $found) {
       $new = @($p.ToCharArray() | Where-Object { $plan.IndexOf($_) -lt 0 } | Select-Object -Unique | ForEach-Object { 'U+{0:X4}' -f [int]$_ })
       $bad.Add(('{0}: not in the plan; characters the plan lacks: {1}; text: {2}' -f $label, ($new -join ' '), $p.Substring(0, [Math]::Min(60, $p.Length))))
@@ -289,10 +293,13 @@ that is not a run of the plan's own text. It reads the plan the way T1's shell
 form does (`Get-Content -Encoding UTF8`), folds every run of whitespace into
 one space and `"` into `'` on both sides (G1 sanitizes both anyway), and
 compares the rest exactly, letter case included. Titles, descriptions, and
-`files` entries must occur as one run of text. The summary is checked word by
-word, because a `Files:` line can sit in the middle of it. A value that
-PowerShell reads as a date (PowerShell 7.4 and older do that to a string such
-as `2026-12-02`) is listed as not audited. What it does not catch: a dropped
+`files` entries must occur as one run of text, delimited by spaces, commas,
+or sentence punctuation at the run's end (a value that is only a substring of a
+longer word does not pass). The summary is checked word by
+word, because a `Files:` line can sit in the middle of it. A whole value that
+looks like an ISO date (`2026-12-02` or a datetime) is listed as not audited
+(detected by pattern, deterministically on every shell, since PowerShell's
+own date parsing varies by version). What it does not catch: a dropped
 last phase, a description cut short, or the wrong block taken as the
 description. G1's sequence check sees a dropped middle phase, and T5 sees the
 rest of the graph.
@@ -519,8 +526,14 @@ it exactly.
    (`blocks` or `parent-child`). `bd list --json` names these fields
    differently (`issue_id`, `depends_on_id`, `type`), so read dependencies from
    `bd show` only and never mix the two sets of names. "Depends on X" means an
-   entry of `bd show` whose `id` is X. If the output is not an array, or its
-   first object has no `id`, end with
+   entry of `bd show` whose `id` is X. One exception: a missing id (a deleted
+   or never-created issue) exits 1, and `bd show <id> --json` prints an error
+   object instead of the usual array, with `error` = "no issues found matching
+   the provided IDs" (checked on bd 1.4.0-rc.4 (dev), 2026-12-11). That is the
+   not-found signal, not an unexpected shape: do not apply the FAILED rule
+   below to it, and accept either stream order (a merged capture may put the
+   stderr `Issue <id> not found` line before the JSON). If the output is not an
+   array, or its first object has no `id`, end with
    STATUS: FAILED | unexpected bd show shape: <the keys you saw>. Never judge
    an edge from a field you guessed. `bd list` also prints `dependency_count:
    0` for children that do have a parent-child dependency, so never judge an
@@ -682,8 +695,10 @@ STATUS: OK, or FAILED | <reason> after the third attempt
 You are a beads dependency linker.
 Edges to add, as [dependent, prerequisite] pairs: {{PAIRS_JSON}}
 For each pair run: bd dep add <dependent> <prerequisite>
-The default type is blocks; pass no --type flag. If bd says the edge already
-exists, count it as added and still verify it.
+The default type is blocks; pass no --type flag. bd dep add prints the same
+Added dependency line and exits 0 whether the edge is new or already present
+(checked on bd 1.4.0-rc.4 (dev), 2026-12-11), so do not wait for an
+appears to exist message: verify it below either way.
 VERIFY EVERY EDGE: after each add, run bd show <dependent> --json (read it as
 preamble rule 5 says) and confirm that one of its dependencies entries has the
 prerequisite id as its id and blocks as its dependency_type. Count only
@@ -728,6 +743,10 @@ Later task ids (must NOT be ready): {{LATER_IDS_JSON}}
 This database is SHARED. Unrelated open issues, and often the epic itself,
 appear in ready output normally. They are context, not failures.
 Run bd ready --json with the unlimited form of the limit flag.
+`ready_total` in DATA is the length of that returned array (bd ready prints
+a bare array with no total field; under the unlimited form the length is the
+full count). The epic often appears in run_ids_ready; that is context, not a
+failure: only assertions a and b gate the verdict.
 Assert:
 a) {{FIRST_TASK_ID}} IS in the ready output
 b) NO id from the later task ids is in the ready output
@@ -751,10 +770,12 @@ The workspace database is SHARED: another session may add issues during the
 run. Compute the observed deltas honestly and never adjust them to fit.
 Classify per delta: exact is OK; larger is PARTIAL | concurrent drift
 detected; smaller or negative is FAILED | missing issues. FAILED wins over
-PARTIAL when deltas disagree. Read the per-type open counts from the same
-stats shape in both objects (an object holding per-type counts names its open
-epic and open task fields; copy those field names into your reasoning, never
-invent one). If the two objects have different shapes, judge the total
+PARTIAL when deltas disagree. Prefer the total-only judgment: judge
+open_total_delta (below) on summary.open_issues (or the build's total-open
+field, named in the echoed stats shape) and set the type deltas to null
+unless BOTH stats objects printed per-type counts. If both did, echo both
+objects' open epic/task counts as observed, and only then judge per-type
+deltas; never invent a field name. If the two objects have different shapes, judge the total
 change alone (the total-only branch below) and set the type deltas to null;
 never compute a type delta across two different shapes. A per-type object
 that lacks a total open field computes open_total_delta as the sum of its
@@ -797,8 +818,11 @@ user who asked for a self-test can give that yes before the run, for the
 `[SELFTEST]` issues alone; SELFTEST.md, Before you start). Then
 run `bd delete <id> --force` for each task and finally for the epic. Deleting an
 issue also removes its dependency links, so no `bd dep remove` is needed.
-Confirm mainly per id: `bd show <id>` reports every id in the ledger as not
-found (this is the check that matters). Read `bd stats --json` as a sanity
+Confirm mainly per id: for each ledger id, `bd show <id> --json` exits 1 with
+an error object whose `error` is "no issues found matching the provided IDs"
+and stderr "Issue <id> not found" (this is the check that matters; the exit
+is 1 and stdout is not the one-element array, so do not read it as an
+unexpected shape). Read `bd stats --json` as a sanity
 check only: on a shared database a concurrent write legitimately leaves totals above the baseline, which is drift to report, not a failed cleanup. Read the stats a
 second time: if this bd build auto-imports `.beads/issues.jsonl` on read,
 deleted ids come back, so a total that climbs back
@@ -806,7 +830,15 @@ means the export still holds them. Report that instead of claiming the
 totals returned; removing the export needs
 the user's yes. Then delete the
 throwaway plan and any other temp files the test created, an isolated test
-folder included.
+folder included. A folder created with `bd init --proxied-server` stays
+locked until its proxy processes stop: each of `.beads\dolt\proxy.pid` and
+`.beads\dolt\proxy-child.pid` holds JSON with a `pid` field; parse it into a
+variable that is not `$PID` (PowerShell reserves `$PID` read-only), e.g.
+`$procId = (Get-Content -LiteralPath <file> -Raw | ConvertFrom-Json).pid`,
+run `Stop-Process -Id $procId -Force` for each (or `taskkill /PID $procId /F`),
+wait 2 seconds, leave the folder (`Set-Location` elsewhere first, or the
+shell itself locks the folder it is inside), then delete (embedded-mode
+folders need no stop).
 
 ## Recovery rules
 
@@ -865,8 +897,14 @@ folder included.
   - The user explicitly asks for a second epic with the same title: continue as
     a fresh run and record the override as a warning.
 - **R6 (agent result lost or misattributed by the host):** the coordinator
-  performs the equivalent READ-ONLY gate check inline. Writes are never done
-  inline; a lost write-agent result re-dispatches via R1/R2.
+  performs the equivalent READ-ONLY gate check inline (G3 structure,
+  a Wave-5 verifier's read-only assertions, stats comparison), and names it
+  as a recovery in the report. Writes are never done inline: T1, T3, and T4
+  work is never substituted (a lost write-agent result re-dispatches via
+  R1/R2, a lost T1 reruns). A verdict obtained inline can support PASS WITH
+  WARNINGS at best, never a clean PASS. A T3 that ends possible truncation
+  and a T7 that ends unexpected stats shape route through R4 (one retry),
+  then FAIL; the coordinator does not repair either inline.
 - **R7 (extra or duplicated children at G3):** first rule out a misread: a
   title that shows mojibake (`ΓÇÖ` or `â€™` for a curly quote) was decoded
   wrongly by the coordinator's own shell, which has to run the Preamble's
