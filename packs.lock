@@ -5,6 +5,11 @@ version = "0.1.1"
 commit = "390cac1a8a0478b6dfde603dae00a43ed9748d13"
 fetched = "2026-12-08T14:14:55Z"
 
+[packs."https://github.com/gastownhall/gascity-packs/tree/main/gascity/roles"]
+version = "sha:5bf643ca55bd20f080994cc31414ee4596015a0c"
+commit = "5bf643ca55bd20f080994cc31414ee4596015a0c"
+fetched = "2026-12-09T18:04:13Z"
+
 [packs."https://github.com/gastownhall/gascity/tree/main/examples/bd"]
 version = "sha:2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
 commit = "2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
