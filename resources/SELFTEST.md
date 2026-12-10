@@ -1,6 +1,6 @@
 # Self-test for bd:plan-to-beads-v2
 
-Written for kit revision 2026-12-11.1. If the kit shows another revision,
+Written for kit revision 2026-12-11.2. If the kit shows another revision,
 re-check the expectations below against it before trusting a failure.
 
 Open this file only when the user asks to test the skill; a normal run never
@@ -559,6 +559,47 @@ given; four phases (the 3 + 1 batch); a `## Files` section; a phase title
 containing "Files"; Windows paths; non-ASCII text end to end; a linked
 worktree; a stopped Dolt server; interrupted before Wave 4; resume after a
 deleted task; and the negative receipt and wrong-database harnesses.
+
+A run on 2026-12-11 from a top-level session ran the baseline on kit
+2026-12-11.1 and produced 2026-12-11.2. The first attempt in a `%TEMP%`
+proxied folder (prefix `st`) lost its workspace folder mid-run between
+Wave 2 and Wave 3 (an external temp cleaner; a creator then initialized a
+sibling folder `...-b` as a substitute database, which the coordinator
+discarded). The rerun in a durable scratch folder (`J:\p2b-live-20261211-c`,
+prefix `st`, proxied-server) on bd 1.4.0-rc.4 (dev) passed all eight
+criteria as a live pipeline: Wave 0 pinned the first of four PATH `bd`
+entries with `BEADS_DIR` empty; T1 and T2 returned OK (T2 receipt
+`J:/p2b-live-20261211-c/.beads`, baseline open 0, corr.1/2); the source audit
+printed `SOURCE AUDIT OK: 19 pieces found in the plan` and G1 sanitized one
+string (corr.2); the epic `st-rcw` stored the plan name with `Files:` once
+(corr.3); three creators stored every title including phase 2's curly
+quotes and phase 3's `{{template}}` braces (corr.4); G3 found three titles
+and descriptions equal with field `description` never `desc` (corr.5); T4
+verified 2 of 2 `blocks` edges (corr.6); T5/T6/T7 returned OK with
+`ready_total` 2, phase 1 ready only, and `open_total_delta` 4 total-only
+(corr.7). The same session ran as live variants: phases 1, 2, 4 stopped at
+G1 (`PARTIAL | phase numbers not sequential`); no level-1 heading failed
+(`FAILED | no title heading`, no DATA line); phases 0, 1, 2 returned
+`PARTIAL | phase numbers start at 0` (G1 renumbers by position); and resume
+after deleting phase 3's task recreated it (new id `st-7pv`), relinked 2 of
+2, and returned to +4 total. `bd show <missing> --json` exited 1 with the
+`no issues found matching the provided IDs` error object and a duplicate
+`bd dep add` printed the same `Added dependency` line with exit 0,
+confirming the 2026-12-11.1 notes live. It found one defect, fixed in
+2026-12-11.2: D8 the vanished-workspace incident above. The Preamble scope
+now forbids every agent to create, initialize, delete, or move any folder
+(a substitute folder is another database), the workspace-failure line says
+stop without substituting, and SKILL.md Wave 0 says the run stops (R10) if
+the workspace disappears mid-run and prefers a durable scratch folder over
+`%TEMP%` for a self-test. Not run: preview; a pasted plan; no path given;
+four phases (the 3 + 1 batch); a `## Files` section; a phase title
+containing "Files"; Windows paths; non-ASCII text end to end; a linked
+worktree; a stopped Dolt server; interrupted before Wave 4; and the
+negative receipt and wrong-database harnesses. The verbatim-prompt Wave 1
+on the first attempt and the sequential abbreviated-prompt waves on the
+rerun both produced the same database state; criteria 1, 2 and 8 are met
+by the rerun's live agents and gates, with the coordinator's own Wave 0/G1/
+Wave 2/G3 reads.
 
 ## Variants
 

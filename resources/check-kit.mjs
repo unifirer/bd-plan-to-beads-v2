@@ -607,6 +607,14 @@ check('source audit whole match tolerates sentence punctuation at the value end'
   kit.includes("$q + '.'" ) && kit.includes("$q + ';'" ) && kitFlat.includes('sentence punctuation at the run'));
 check('Wave 0 warns on unverified-shape bd versions',
   skillFlat.includes('unverified-shape build'));
+check('Preamble scope forbids create/init/delete/move of any folder (D8)',
+  kitFlat.includes('Never create, initialize') && kitFlat.includes('delete, or move any folder'));
+check('workspace failure stops without substituting another folder (D8)',
+  kitFlat.includes('do not create, initialize, or substitute another folder'));
+check('SKILL Wave 0 stops (R10) if workspace vanishes and prefers durable scratch (D8)',
+  skillFlat.includes('must still exist when an agent runs') && skillFlat.includes('Prefer a durable scratch folder'));
+check('SELFTEST records the D8 live run (2026-12-11.2)',
+  selftest.includes('the vanished-workspace incident') && selftest.includes('SOURCE AUDIT OK: 19 pieces'));
 check('no file self-cites by line number (citations rot silently)',
   !/(SKILL|SELFTEST|PLAN_TO_BEADS_ORCHESTRATION)\.md:\d+/.test(skill + kit + selftest));
 

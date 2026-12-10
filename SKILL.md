@@ -35,7 +35,7 @@ plan is ignored.
 
 Before dispatching anything, **Read** the orchestration kit
 `resources/PLAN_TO_BEADS_ORCHESTRATION.md` and confirm it is the right copy.
-This SKILL.md expects **kit revision 2026-12-11.1**; the kit states its own on
+This SKILL.md expects **kit revision 2026-12-11.2**; the kit states its own on
 a `Kit revision:` line at the top. Compare the two as plain text: a revision
 that only looks newer is as wrong as an older one.
 
@@ -133,8 +133,8 @@ Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the works
 2. **Workspace.** `WORKSPACE` is the shell's working directory
    (`(Get-Location).ProviderPath`); its PowerShell value (kit, PowerShell
    literals) is `WORKSPACE_PS`. The Preamble sends every agent there, because
-   `bd` finds its database from its process directory, not from a prompt.
-   Linked worktrees share the main repo's database (kit caveat). Step 4 checks.
+   `bd` finds its database from its process directory, not from a prompt. Linked worktrees share the main repo's database (kit caveat). Step 4 checks.
+   The workspace must still exist when an agent runs: if it was deleted or moved mid-run, agents end `could not enter the workspace` (R10) and the run stops; nothing recreates or substitutes it (a fresh folder is a different database). Prefer a durable scratch folder over `%TEMP%` for a self-test (cleaners).
 3. **Shell and the `bd` CLI.** Every inline command in this skill is
    PowerShell, because the kit's literals are PowerShell syntax and break in
    another shell; if the host cannot run PowerShell, stop and say so. Then:
@@ -184,7 +184,7 @@ Do not dispatch Wave 1 until Wave 0 has confirmed that the database is the works
       database, looks like a broken database from here, and the path and
       version are what tell them apart. If the version is neither a build this
       skill was proven on (bd 1.3.4 (7ef2fd05e) shapes) nor bd 1.4.0-rc.4 (dev)
-      (patched 2026-12-11.1 shapes), keep the version in the warnings as an
+      (patched 2026-12-11.2 shapes), keep the version in the warnings as an
       unverified-shape build and watch Wave 2/G3 comparisons for drift. A notice that comes with valid JSON
       (for example that the database schema is newer than the binary) is not
       an error: read the JSON, keep the notice's text for the warnings, and go
